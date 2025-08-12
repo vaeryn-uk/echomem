@@ -22,10 +22,11 @@ model_name = TRANSCRIPTION_MODEL.get()
 from __future__ import annotations
 
 import argparse
-import os
 from collections.abc import Callable
+import logging
+import os
 from pathlib import Path
-from typing import Any, Dict, Optional, Generic, TypeVar
+from typing import Any, Dict, Generic, Optional, TypeVar
 
 import yaml
 
@@ -66,6 +67,9 @@ class ConfigVar(Generic[T]):
         self.choices = choices
         self.process_fn = process_fn
         _registry.append(self)
+
+    def env_name(self):
+        return f"NOMEM_{self.name.upper().replace('.', '_')}"
 
     def get(self) -> T:
         """Return the resolved value for this configuration variable."""
@@ -122,9 +126,8 @@ class _Manager:
 
         # environment variables
         for var in _registry:
-            env_name = f"NOMEM_{var.name.upper().replace('.', '_')}"
-            if env_name in os.environ:
-                self._values[var.name] = self._cast(os.environ[env_name], var.type)
+            if var.env_name() in os.environ:
+                self._values[var.name] = self._cast(os.environ[var.env_name()], var.type)
 
         # command line arguments
         parser = argparse.ArgumentParser(add_help=False)
@@ -139,7 +142,7 @@ class _Manager:
         for var in _registry:
             dest = var.name.replace(".", "_")
             if hasattr(args, dest) and getattr(args, dest) is not None:
-                self._values[var.name] = getattr(args, dest)
+                self._values[var.name] = self._cast(getattr(args, dest), var.type)
 
         self._loaded = True
 
@@ -149,6 +152,21 @@ class _Manager:
 
 
 _manager = _Manager()
+
+
+def resolved_dict() -> dict:
+    config: dict = {}
+    for var in _registry:
+        parts = var.name.split(".")
+        current = config
+        for part in parts[:-1]:
+            current = current.setdefault(part, {})
+        current[parts[-1]] = {
+            "value": var.get(),
+            "help": var.help,
+            "type": var.type.__name__,
+        }
+    return config
 
 
 # ---- Transcription config variables --------------------------------------
@@ -243,6 +261,20 @@ DAEMON_PORT = ConfigVar[int](
     "daemon.port",
     default=8765,
     help="Where the daemon can be reached via a TCP socket",
+)
+
+LOG_FILE = ConfigVar[Path](
+    "logging.file",
+    process_fn=lambda x: Path(x).resolve() if x else None,
+    default="nomem.log",
+    help="Where the nomem logs are written to. Relative to current working directory.",
+)
+
+LOG_LEVEL = ConfigVar[str](
+    "logging.level",
+    default=logging.getLevelName(logging.INFO),
+    choices=list(logging.getLevelNamesMapping().keys()),
+    help="Log level for nomem",
 )
 
 SERVER_HOST = ConfigVar[str](

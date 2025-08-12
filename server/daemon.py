@@ -10,7 +10,8 @@ import threading
 from typing import Dict
 
 from .config import DAEMON_HOST, DAEMON_PORT
-from .storage import lock_profile, read_json, write_json, note_dir
+from .logging import init_logging
+from .storage import lock_profile, note_dir, read_json, write_json
 
 _jobs: "queue.Queue[Dict[str, str]]" = queue.Queue()
 _running = threading.Event()
@@ -88,4 +89,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    init_logging("daemon")
     main()

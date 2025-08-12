@@ -3,15 +3,13 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 import json
 import socket
 import subprocess
 import sys
 import time
-from datetime import datetime, timezone
-from pathlib import Path
 from typing import Dict
-from zoneinfo import ZoneInfo
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
@@ -19,10 +17,12 @@ from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from .config import (
     DAEMON_HOST,
     DAEMON_PORT,
+    SERVER_DAEMON_TIMEOUT,
     SERVER_HOST,
     SERVER_PORT,
-    SERVER_DAEMON_TIMEOUT,
+    resolved_dict,
 )
+from .logging import init_logging
 from .storage import (
     generate_profile_id,
     lock_profile,
@@ -78,11 +78,7 @@ _ensure_daemon()
 
 @app.get("/config", dependencies=[Depends(_auth)])
 def get_config() -> Dict[str, Dict[str, object]]:
-    return {
-        "transcription": {
-            # TODO: better.
-        }
-    }
+    return resolved_dict()
 
 
 @app.post("/profiles", status_code=201, dependencies=[Depends(_auth)])
@@ -180,7 +176,8 @@ def get_note(profile_id: str, note_id: str) -> Dict[str, object]:
 def main() -> None:
     import uvicorn
 
-    uvicorn.run(app, host=SERVER_HOST.get(), port=SERVER_PORT.get())
+    init_logging("server")
+    uvicorn.run(app, host=SERVER_HOST.get(), port=SERVER_PORT.get(), log_config=None)
 
 
 if __name__ == "__main__":

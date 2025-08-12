@@ -12,16 +12,21 @@ dependencies = [
     "fastapi",
     "uvicorn",
     "portalocker",
+    "concurrent-log-handler>=0.9.28",
 ]
 
 [dependency-groups]
 dev = [
     "black>=25.1.0",
     "poethepoet>=0.37.0",
+    "ruff>=0.12.8",
 ]
 
 [tool.poe.tasks]
-fmt = "uv run black server"
+fmt.shell = """
+uv run black server
+uv run ruff check --select I,F401 --fix server
+"""
 
 [tool.uv]
 package = true
@@ -31,3 +36,24 @@ server = "server.app:main"
 
 [tool.setuptools.packages.find]
 include = ["server*"]
+
+[tool.black]
+line-length = 88
+target-version = ["py312"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py312"
+# Linting rules to run:
+# - E = pycodestyle errors
+# - F = pyflakes
+# - I = isort (import sorting)
+lint.select = ["E", "F", "I"]
+
+# Ruff auto-fix options (works with `ruff check --fix`)
+fix = true
+
+[tool.ruff.lint.isort]
+known-first-party = ["server"]  # so ruff knows your package
+combine-as-imports = true
+force-sort-within-sections = true

@@ -5,11 +5,12 @@ import portalocker
 """Filesystem utilities for storing profiles and notes."""
 
 from contextlib import contextmanager
-from pathlib import Path
 import json
+from pathlib import Path
 import random
 import string
 from typing import Iterator
+
 from .config import PROFILES_DIRECTORY
 
 
