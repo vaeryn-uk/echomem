@@ -7,6 +7,6 @@ dependencies = [
     "faster-whisper",
     "sounddevice",
     "numpy",
-    "webrtcvad",  # optional, only if you use --vad
+    "webrtcvad",
     "pyyaml",
 ]

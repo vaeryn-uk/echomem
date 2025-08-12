@@ -1,0 +1,180 @@
+openapi: 3.1.0
+info:
+  title: Nomem Backend
+  version: 1.0.0
+  description: API for core storage, access & processing of notes in the nomem project.
+servers:
+  - url: https://api.example.com
+    description: Production server
+  - url: http://localhost:8000
+    description: Development server
+components:
+  securitySchemes:
+    default:
+      type: http
+      scheme: basic
+      description: Placeholder authentication; credentials may be blank.
+  schemas:
+    Profile:
+      type: object
+      required: [id, username]
+      properties:
+        id:
+          type: string
+          description: Server-generated unique profile identifier.
+        username:
+          type: string
+          description: Human-friendly username.
+        created:
+          type: string
+          description: When the profile was created.
+          format: date-time
+    NoteMeta:
+      type: object
+      required: [id, profileId, contentType, text, size, wordCount, transcriptionState]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Note identifier.
+        profileId:
+          type: string
+        rawType:
+          type: string
+          enum: [text, audio]
+          description: Original form of the note before any processing.
+        text:
+          type: string
+          description: Raw text note or audio transcription.
+        size:
+          type: integer
+          format: int64
+          description: Size of uploaded note in bytes.
+        wordCount:
+          type: integer
+          description: Number of words in text or transcription.
+        duration:
+          type: number
+          format: float
+          description: Length in seconds of the original audio, if applicable.
+        transcriptionState:
+          enum: ["not-applicable", "pending", "complete"]
+          type: string
+          description: "Whether a transcription has been generated yet, if applicable."
+paths:
+  /config:
+    get:
+      summary: Get server configuration.
+      security:
+        - default: []
+      responses:
+        '200':
+          description: Current server configuration.
+          content:
+            application/json:
+              schema:
+                type: object
+  /profiles:
+    post:
+      summary: Create a profile.
+      security:
+        - default: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username]
+              properties:
+                username:
+                  type: string
+      responses:
+        '201':
+          description: Profile created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+  /profiles/{profileId}:
+    get:
+      summary: Retrieve a profile.
+      security:
+        - default: []
+      parameters:
+        - name: profileId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Profile information.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+  /profiles/{profileId}/notes/{noteId}:
+    post:
+      summary: Create a note for a profile.
+      security:
+        - default: []
+      description: Push the raw form of a note. This may override existing notes if the same `noteId` is sent twice.
+      parameters:
+        - name: profileId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: noteId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: The client must provide a unique UUIDv4.
+      requestBody:
+        required: true
+        description: Text or audio note. Audio may be streamed with chunked transfer encoding.
+        content:
+          text/plain:
+            schema:
+              type: string
+          audio/*:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '201':
+          description: Note stored and/or transcribed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NoteMeta'
+    get:
+      summary: Retrieve a note's metadata and text.
+      security:
+        - default: []
+      parameters:
+        - name: profileId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: noteId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Note metadata and text form.
+          content:
+            application/json:
+              schema:
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/NoteMeta'
+                  data:
+                    type: string
+                    description: Text form of the note, if available.
