@@ -9,4 +9,6 @@ dependencies = [
     "numpy",
     "webrtcvad",
     "pyyaml",
+    "fastapi",
+    "uvicorn",
 ]
