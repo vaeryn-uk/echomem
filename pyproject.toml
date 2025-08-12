@@ -8,4 +8,5 @@ dependencies = [
     "sounddevice",
     "numpy",
     "webrtcvad",  # optional, only if you use --vad
+    "pyyaml",
 ]

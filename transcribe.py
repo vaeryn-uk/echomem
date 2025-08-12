@@ -1,51 +1,60 @@
 #!/usr/bin/env python3
-import argparse
+"""Record from mic and transcribe to stdout using Faster-Whisper.
+
+Configuration values are drawn from :mod:`server.config`, allowing them to be
+supplied via command line flags, environment variables or a ``nomem.yaml``
+file. See ``server/config.py`` for details.
+"""
+
 import queue
 import sys
 import threading
 import time
+
 import numpy as np
 import sounddevice as sd
 from faster_whisper import WhisperModel
 
-def parse_args():
-    p = argparse.ArgumentParser(
-        description="Record from mic and transcribe to stdout using Faster-Whisper."
-    )
-    p.add_argument("--model", default="small", help="Model size or path (e.g., tiny, base, small, medium, large-v3).")
-    p.add_argument("--device", default="auto", help="Device: auto, cpu, cuda, or specific GPU id.")
-    p.add_argument("--compute-type", default="auto", help="Compute type: auto, int8, int8_float16, float16, float32.")
-    p.add_argument("--language", default=None, help="Force language code (e.g., en, fr). Default: auto-detect.")
-    p.add_argument("--beam-size", type=int, default=1, help="Beam size (1 = greedy).")
-    p.add_argument("--vad", action="store_true", help="Enable VAD filtering.")
-    p.add_argument("--sample-rate", type=int, default=16000, help="Capture sample rate (Hz).")
-    p.add_argument("--block-seconds", type=float, default=0.5, help="Audio block size pulled from the mic.")
-    p.add_argument("--process-interval", type=float, default=5.0, help="How often (s) to run transcription.")
-    p.add_argument("--context-seconds", type=float, default=120.0, help="Keep this much recent audio for context.")
-    p.add_argument("--timestamps", action="store_true", help="Print timestamps with each segment.")
-    return p.parse_args()
+from server.config import (
+    TRANSCRIPTION_MODEL,
+    TRANSCRIPTION_DEVICE,
+    TRANSCRIPTION_COMPUTE_TYPE,
+    TRANSCRIPTION_LANGUAGE,
+    TRANSCRIPTION_BEAM_SIZE,
+    TRANSCRIPTION_VAD,
+    TRANSCRIPTION_SAMPLE_RATE,
+    TRANSCRIPTION_BLOCK_SECONDS,
+    TRANSCRIPTION_PROCESS_INTERVAL,
+    TRANSCRIPTION_CONTEXT_SECONDS,
+    TRANSCRIPTION_TIMESTAMPS,
+)
 
-def main():
-    args = parse_args()
 
-    # Initialize model
+def main() -> None:
     model = WhisperModel(
-        args.model,
-        device=args.device,
-        compute_type=args.compute_type
+        TRANSCRIPTION_MODEL.get(),
+        device=TRANSCRIPTION_DEVICE.get(),
+        compute_type=TRANSCRIPTION_COMPUTE_TYPE.get(),
     )
 
-    samplerate = args.sample_rate
+    samplerate = TRANSCRIPTION_SAMPLE_RATE.get()
     channels = 1
     dtype = "float32"
+    beam_size = TRANSCRIPTION_BEAM_SIZE.get()
+    use_vad = TRANSCRIPTION_VAD.get()
+    language = TRANSCRIPTION_LANGUAGE.get()
+    process_interval = TRANSCRIPTION_PROCESS_INTERVAL.get()
+    context_seconds = TRANSCRIPTION_CONTEXT_SECONDS.get()
+    block_seconds = TRANSCRIPTION_BLOCK_SECONDS.get()
+    show_timestamps = TRANSCRIPTION_TIMESTAMPS.get()
 
     # Thread-safe queue for incoming audio blocks
-    audio_q = queue.Queue()
+    audio_q: queue.Queue[np.ndarray] = queue.Queue()
 
     # Rolling buffer (numpy) holding the last context_seconds of audio
     # Store as a Python list of small arrays; we'll concat when processing
-    rolling = []
-    rolling_samples_limit = int(args.context_seconds * samplerate)
+    rolling: list[np.ndarray] = []
+    rolling_samples_limit = int(context_seconds * samplerate)
 
     last_printed_end = 0.0  # seconds, wall-clock relative to rolling buffer start
 
@@ -92,7 +101,7 @@ def main():
             if now < next_time:
                 time.sleep(0.05)
                 continue
-            next_time = now + args.process_interval
+            next_time = now + process_interval
 
             with lock:
                 if not rolling:
@@ -103,16 +112,11 @@ def main():
                 continue
 
             # Transcribe current rolling buffer
-            # Note: Faster-Whisper accepts numpy float32 mono arrays with sampling_rate
             segments, info = model.transcribe(
                 audio,
-                language=args.language,
-                beam_size=args.beam_size,
-                vad_filter=args.vad,
-                # You can tune these further if desired:
-                # temperature=0.0,
-                # no_speech_threshold=0.6,
-                # log_prob_threshold=-1.0,
+                language=language,
+                beam_size=beam_size,
+                vad_filter=use_vad,
             )
 
             # Print only segments beyond the last printed end time
@@ -121,7 +125,6 @@ def main():
             for seg in segments:
                 # Small epsilon to avoid duplicates at boundaries
                 if seg.start is None or seg.end is None:
-                    # Shouldn't happen normally, but guard anyway
                     text = seg.text.strip()
                     if text:
                         print(text, flush=True)
@@ -134,7 +137,7 @@ def main():
                 if not text:
                     continue
 
-                if args.timestamps:
+                if show_timestamps:
                     # Print timestamps relative to current buffer
                     print(f"[{seg.start:7.2f} -> {seg.end:7.2f}] {text}", flush=True)
                 else:
@@ -148,7 +151,7 @@ def main():
             last_printed_end = new_last_end
 
     # Start audio stream
-    blocksize = int(args.block_seconds * samplerate)
+    blocksize = int(block_seconds * samplerate)
     running = threading.Event()
     running.set()
 
@@ -174,6 +177,7 @@ def main():
         running.clear()
         # Give threads a moment to finish
         time.sleep(0.3)
+
 
 if __name__ == "__main__":
     main()
