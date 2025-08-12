@@ -143,6 +143,12 @@ class _Manager:
         args, _ = parser.parse_known_args()
         for var in _registry:
             dest = var.name.replace(".", "_")
+
+            if var.name in self._values:
+                # Have already set a value. We still leave these in the parser above (for later re-use),
+                # but shouldn't set from it, as bool falsy will overwrite env/configfile otherwise.
+                continue
+
             if hasattr(args, dest) and getattr(args, dest) is not None:
                 self._values[var.name] = self._cast(getattr(args, dest), var.type)
 
@@ -243,7 +249,7 @@ TRANSCRIPTION_TIMESTAMPS = ConfigVar[bool](
     "transcription.timestamps",
     default=False,
     type=bool,
-    help="Print timestamps with each segment.",
+    help="Include timestamps in generated transcriptions.",
 )
 
 PROFILES_DIRECTORY = ConfigVar[Path](
