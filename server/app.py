@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 import json
+import logging
 import socket
 import subprocess
 import sys
@@ -25,6 +26,7 @@ from .config import (
 from .logging import init_logging
 from .storage import (
     generate_profile_id,
+    init_note_storage,
     lock_profile,
     note_dir,
     profile_dir,
@@ -59,12 +61,15 @@ def _ensure_daemon() -> None:
 
 
 def _send_daemon(msg: Dict[str, str]) -> None:
+    _ensure_daemon()
+
     try:
         with socket.create_connection(
             (DAEMON_HOST.get(), DAEMON_PORT.get()), timeout=SERVER_DAEMON_TIMEOUT.get()
         ) as sock:
             sock.sendall(json.dumps(msg).encode("utf-8"))
     except OSError:
+        logging.exception("failed to send message to daemon")
         pass
 
 
@@ -118,8 +123,8 @@ async def create_note(
         raise HTTPException(404, "profile not found")
     content_type = request.headers.get("content-type", "")
     raw = await request.body()
-    n_dir = note_dir(profile_id, note_id)
-    with lock_profile(profile_id):
+
+    with init_note_storage(profile_id, note_id) as n_dir:
         n_dir.mkdir(parents=True, exist_ok=True)
         if content_type.startswith("text/plain"):
             text = raw.decode("utf-8")
@@ -135,7 +140,7 @@ async def create_note(
                 "wordCount": word_count,
                 "transcriptionState": "not-applicable",
             }
-            (n_dir / "data.txt").write_text(text, encoding="utf-8")
+            (n_dir / "raw.txt").write_text(text, encoding="utf-8")
             write_json(n_dir / "meta.json", meta)
         else:
             size = len(raw)
@@ -151,10 +156,12 @@ async def create_note(
                 "transcriptionState": "pending",
             }
             write_json(n_dir / "meta.json", meta)
+
     if meta["transcriptionState"] == "pending":
         _send_daemon(
             {"cmd": "transcribe", "profile_id": profile_id, "note_id": note_id}
         )
+
     return meta
 
 

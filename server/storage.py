@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import logging
+import shutil
+
 import portalocker
 
 """Filesystem utilities for storing profiles and notes."""
@@ -50,6 +53,46 @@ def lock_profile(profile_id: str) -> Iterator[None]:
             yield
         finally:
             portalocker.unlock(fh)
+
+
+@contextmanager
+def lock_note(profile_id: str, note_id: str) -> Iterator[Path]:
+    """Acquire an exclusive lock for a note's directory (cross-platform)."""
+    ndir = note_dir(profile_id, note_id)
+    ndir.mkdir(parents=True, exist_ok=True)
+    lock_path = ndir / ".lock"
+    with open(lock_path, "w") as fh:
+        portalocker.lock(fh, portalocker.LOCK_EX)
+        try:
+            yield ndir
+        finally:
+            portalocker.unlock(fh)
+
+
+@contextmanager
+def init_note_storage(profile_id: str, note_id: str) -> Iterator[Path]:
+    """Initialize the storage for a note, yielding the path to the note's directory in which things can be placed"""
+    with lock_note(profile_id, note_id) as ndir:
+        # Remove all contents of the directory, but keep the directory itself
+        for child in ndir.iterdir():
+            if (child.is_file() or child.is_symlink()) and child.name != ".lock":
+                child.unlink()
+            elif child.is_dir():
+                shutil.rmtree(child)
+
+        try:
+            yield ndir
+        except Exception:
+            logging.exception(
+                "failure initializing note storage for %s/%s", profile_id, note_id
+            )
+
+            try:
+                shutil.rmtree(ndir)
+            except Exception:
+                pass
+
+            raise
 
 
 def read_json(path: Path) -> dict:

@@ -43,6 +43,9 @@ components:
           type: string
           enum: [text, audio]
           description: Original form of the note before any processing.
+        contentType:
+          type: string
+          description: Original mimetype of the note before any processing.
         text:
           type: string
           description: Raw text note or audio transcription.

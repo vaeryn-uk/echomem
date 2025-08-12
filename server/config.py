@@ -127,7 +127,9 @@ class _Manager:
         # environment variables
         for var in _registry:
             if var.env_name() in os.environ:
-                self._values[var.name] = self._cast(os.environ[var.env_name()], var.type)
+                self._values[var.name] = self._cast(
+                    os.environ[var.env_name()], var.type
+                )
 
         # command line arguments
         parser = argparse.ArgumentParser(add_help=False)
