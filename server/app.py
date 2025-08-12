@@ -26,12 +26,11 @@ from .config import (
 from .logging import init_logging
 from .storage import (
     generate_profile_id,
-    init_note_storage,
     lock_profile,
-    note_dir,
     profile_dir,
     read_json,
     write_json,
+    Note,
 )
 
 app = FastAPI()
@@ -124,7 +123,8 @@ async def create_note(
 
     content_type = request.headers.get("content-type", "").split(";")[0].strip()
 
-    with init_note_storage(profile_id, note_id) as n_dir:
+    note = Note(profile_id, note_id)
+    with note.init_storage() as n_dir:
         if content_type == "text/plain":        # Read the body as text
             text_data = await request.body()
             text_data = text_data.decode("utf-8")
@@ -159,7 +159,7 @@ async def create_note(
                 "transcriptionState": "pending",
             }
 
-    write_json(n_dir / "meta.json", meta)
+    note.update_meta(meta)
 
     if meta["transcriptionState"] == "pending":
         _send_daemon(
@@ -171,15 +171,11 @@ async def create_note(
 
 @app.get("/profiles/{profile_id}/notes/{note_id}", dependencies=[Depends(_auth)])
 def get_note(profile_id: str, note_id: str) -> Dict[str, object]:
-    meta_path = note_dir(profile_id, note_id) / "meta.json"
-    if not meta_path.exists():
-        raise HTTPException(404, "note not found")
-    meta = read_json(meta_path)
-    data_txt = note_dir(profile_id, note_id) / "data.txt"
+    note = Note(profile_id, note_id, create_if_not_exists=False)
+    meta = note.get_meta()
+    data_txt = note.dir / "data.txt"
     data = (
-        data_txt.read_text(encoding="utf-8")
-        if data_txt.exists()
-        else meta.get("text", "")
+        data_txt.read_text(encoding="utf-8") if data_txt.exists() else meta.get("text", "")
     )
     return {"meta": meta, "data": data}
 
