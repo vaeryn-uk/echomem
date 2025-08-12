@@ -9,4 +9,25 @@ dependencies = [
     "numpy",
     "webrtcvad",
     "pyyaml",
+    "fastapi",
+    "uvicorn",
+    "portalocker",
 ]
+
+[dependency-groups]
+dev = [
+    "black>=25.1.0",
+    "poethepoet>=0.37.0",
+]
+
+[tool.poe.tasks]
+fmt = "uv run black server"
+
+[tool.uv]
+package = true
+
+[project.scripts]
+server = "server.app:main"
+
+[tool.setuptools.packages.find]
+include = ["server*"]

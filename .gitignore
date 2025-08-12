@@ -56,3 +56,6 @@ coverage.xml
 # OS junk
 .DS_Store
 Thumbs.db
+
+# for local nomem application testing
+profiles
