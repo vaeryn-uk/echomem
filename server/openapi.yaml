@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
-  title: Nomem API
+  title: Nomem Backend
   version: 1.0.0
-  description: API for storing and retrieving notes linked to profiles.
+  description: API for core storage, access & processing of notes in the nomem project.
 servers:
   - url: https://api.example.com
     description: Production server
@@ -10,7 +10,7 @@ servers:
     description: Development server
 components:
   securitySchemes:
-    basicAuth:
+    default:
       type: http
       scheme: basic
       description: Placeholder authentication; credentials may be blank.
@@ -25,19 +25,24 @@ components:
         username:
           type: string
           description: Human-friendly username.
+        created:
+          type: string
+          description: When the profile was created.
+          format: date-time
     NoteMeta:
       type: object
-      required: [id, profileId, contentType, text, size, wordCount]
+      required: [id, profileId, contentType, text, size, wordCount, transcriptionState]
       properties:
         id:
           type: string
+          format: uuid
           description: Note identifier.
         profileId:
           type: string
-        contentType:
+        rawType:
           type: string
           enum: [text, audio]
-          description: Original form of the note before any transcription.
+          description: Original form of the note before any processing.
         text:
           type: string
           description: Raw text note or audio transcription.
@@ -52,12 +57,16 @@ components:
           type: number
           format: float
           description: Length in seconds of the original audio, if applicable.
+        transcriptionState:
+          enum: ["not-applicable", "pending", "complete"]
+          type: string
+          description: "Whether a transcription has been generated yet, if applicable."
 paths:
   /config:
     get:
       summary: Get server configuration.
       security:
-        - basicAuth: []
+        - default: []
       responses:
         '200':
           description: Current server configuration.
@@ -69,7 +78,7 @@ paths:
     post:
       summary: Create a profile.
       security:
-        - basicAuth: []
+        - default: []
       requestBody:
         required: true
         content:
@@ -91,7 +100,7 @@ paths:
     get:
       summary: Retrieve a profile.
       security:
-        - basicAuth: []
+        - default: []
       parameters:
         - name: profileId
           in: path
@@ -105,17 +114,25 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Profile'
-  /profiles/{profileId}/notes:
+  /profiles/{profileId}/notes/{noteId}:
     post:
       summary: Create a note for a profile.
       security:
-        - basicAuth: []
+        - default: []
+      description: Push the raw form of a note. This may override existing notes if the same `noteId` is sent twice.
       parameters:
         - name: profileId
           in: path
           required: true
           schema:
             type: string
+        - name: noteId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: The client must provide a unique UUIDv4.
       requestBody:
         required: true
         description: Text or audio note. Audio may be streamed with chunked transfer encoding.
@@ -134,11 +151,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/NoteMeta'
-  /profiles/{profileId}/notes/{noteId}:
     get:
       summary: Retrieve a note's metadata and text.
       security:
-        - basicAuth: []
+        - default: []
       parameters:
         - name: profileId
           in: path
@@ -152,8 +168,13 @@ paths:
             type: string
       responses:
         '200':
-          description: Note metadata and transcription.
+          description: Note metadata and text form.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/NoteMeta'
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/NoteMeta'
+                  data:
+                    type: string
+                    description: Text form of the note, if available.
