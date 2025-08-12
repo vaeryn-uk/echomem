@@ -37,17 +37,17 @@ def profile_dir(profile_id: str) -> Path:
     return PROFILES_DIRECTORY.get() / profile_id
 
 
-def note_dir(profile_id: str, note_id: str) -> Path:
-    return profile_dir(profile_id) / note_id
-
-
 class Note:
-    """Abstraction over a note's on-disk representation."""
+    """
+    Abstraction over a note's on-disk representation.
+
+    Use this when you need to read or write to a note's meta or contents.
+    """
 
     def __init__(self, profile_id: str, note_id: str, create_if_not_exists: bool = True):
         self.profile_id = profile_id
         self.note_id = note_id
-        self.dir = note_dir(profile_id, note_id)
+        self.dir = profile_dir(profile_id) / note_id
         if not self.dir.exists():
             if create_if_not_exists:
                 self.dir.mkdir(parents=True, exist_ok=True)
@@ -57,7 +57,11 @@ class Note:
 
     @contextmanager
     def lock(self) -> Iterator[None]:
-        """Acquire an exclusive lock for this note if not already locked."""
+        """
+        Acquire an exclusive lock for this note if not already locked.
+
+        This must be acquired for any write operations within this note.
+        """
         if self._lock_fh is None:
             self.dir.mkdir(parents=True, exist_ok=True)
             lock_path = self.dir / ".lock"
@@ -76,7 +80,11 @@ class Note:
 
     @contextmanager
     def init_storage(self) -> Iterator[Path]:
-        """Prepare storage for this note by clearing existing contents."""
+        """
+        Prepare storage for this note by clearing existing contents.
+
+        This yields within a locked context for subsequent write operations.
+        """
         with self.lock():
             for child in self.dir.iterdir():
                 if (child.is_file() or child.is_symlink()) and child.name != ".lock":
@@ -130,22 +138,6 @@ def lock_profile(profile_id: str) -> Iterator[None]:
             portalocker.unlock(fh)
 
 
-@contextmanager
-def lock_note(profile_id: str, note_id: str, must_exist=False) -> Iterator[Path]:
-    """Acquire an exclusive lock for a note's directory (cross-platform)."""
-    note = Note(profile_id, note_id, create_if_not_exists=not must_exist)
-    with note.lock():
-        yield note.dir
-
-
-@contextmanager
-def init_note_storage(profile_id: str, note_id: str) -> Iterator[Path]:
-    """Initialize the storage for a note, yielding the path to the note's directory."""
-    note = Note(profile_id, note_id)
-    with note.init_storage() as ndir:
-        yield ndir
-
-
 def read_json(path: Path) -> dict:
     with path.open("r", encoding="utf-8") as fh:
         return json.load(fh)
@@ -155,10 +147,3 @@ def write_json(path: Path, data: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8") as fh:
         json.dump(data, fh)
-
-def note_meta_path(profile_id: str, note_id: str) -> Path:
-    return note_dir(profile_id, note_id) / "meta.json"
-
-def update_note_meta(profile_id: str, note_id: str, new_data: dict, must_exist=False):
-    note = Note(profile_id, note_id, create_if_not_exists=not must_exist)
-    note.update_meta(new_data)
