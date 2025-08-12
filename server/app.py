@@ -8,7 +8,7 @@ import socket
 import subprocess
 import sys
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict
 from zoneinfo import ZoneInfo
@@ -94,7 +94,7 @@ async def create_profile(data: Dict[str, str]) -> Dict[str, str]:
     prof = {
         "id": profile_id,
         "username": username,
-        "created": datetime.now(ZoneInfo("UTC")).isoformat(),
+        "created": datetime.now(timezone.utc).isoformat(),
     }
     p_dir = profile_dir(profile_id)
     with lock_profile(profile_id):
