@@ -121,41 +121,45 @@ async def create_note(
 ) -> Dict[str, object]:
     if not (profile_dir(profile_id) / "profile.json").exists():
         raise HTTPException(404, "profile not found")
-    content_type = request.headers.get("content-type", "")
-    raw = await request.body()
+
+    content_type = request.headers.get("content-type", "").split(";")[0].strip()
 
     with init_note_storage(profile_id, note_id) as n_dir:
-        n_dir.mkdir(parents=True, exist_ok=True)
-        if content_type.startswith("text/plain"):
-            text = raw.decode("utf-8")
-            size = len(raw)
-            word_count = len(text.split())
+        if content_type == "text/plain":        # Read the body as text
+            text_data = await request.body()
+            text_data = text_data.decode("utf-8")
             meta = {
                 "id": note_id,
                 "profileId": profile_id,
-                "contentType": content_type,
+                "contentType": "text/plain",
                 "rawType": "text",
-                "text": text,
-                "size": size,
-                "wordCount": word_count,
-                "transcriptionState": "not-applicable",
+                "text": text_data,
+                "size": len(text_data.encode("utf-8")),
+                "wordCount": len(text_data.split()),
+                "transcriptionState": "done",
             }
-            (n_dir / "raw.txt").write_text(text, encoding="utf-8")
-            write_json(n_dir / "meta.json", meta)
-        else:
-            size = len(raw)
-            (n_dir / "data.wav").write_bytes(raw)
+            (n_dir / "data.txt").write_text(text_data, encoding="utf-8")
+
+        elif content_type == "audio/mp4" :
+            # Read the body as binary — this works for chunked transfer as well
+            audio_path = n_dir / "data.mp4"
+            with audio_path.open("wb") as f:
+                async for chunk in request.stream():
+                    f.write(chunk)
+
+            size = audio_path.stat().st_size
             meta = {
                 "id": note_id,
                 "profileId": profile_id,
-                "contentType": content_type,
+                "contentType": "audio/mp4",
                 "rawType": "audio",
                 "text": "",
                 "size": size,
                 "wordCount": 0,
                 "transcriptionState": "pending",
             }
-            write_json(n_dir / "meta.json", meta)
+
+    write_json(n_dir / "meta.json", meta)
 
     if meta["transcriptionState"] == "pending":
         _send_daemon(

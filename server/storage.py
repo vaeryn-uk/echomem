@@ -56,9 +56,13 @@ def lock_profile(profile_id: str) -> Iterator[None]:
 
 
 @contextmanager
-def lock_note(profile_id: str, note_id: str) -> Iterator[Path]:
+def lock_note(profile_id: str, note_id: str, must_exist=False) -> Iterator[Path]:
     """Acquire an exclusive lock for a note's directory (cross-platform)."""
     ndir = note_dir(profile_id, note_id)
+
+    if must_exist and not ndir.exists():
+        raise FileNotFoundError(f"note {note_id} does not exist")
+
     ndir.mkdir(parents=True, exist_ok=True)
     lock_path = ndir / ".lock"
     with open(lock_path, "w") as fh:
@@ -104,3 +108,13 @@ def write_json(path: Path, data: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8") as fh:
         json.dump(data, fh)
+
+def note_meta_path(profile_id: str, note_id: str) -> Path:
+    return note_dir(profile_id, note_id) / "meta.json"
+
+def update_note_meta(profile_id: str, note_id: str, new_data: dict, must_exist=False):
+    with lock_note(profile_id, note_id, must_exist=must_exist) as n_dir:
+        write_json(n_dir / "meta.json", {
+            **read_json(n_dir / "meta.json"),
+            **new_data,
+        })

@@ -4,14 +4,19 @@
 from __future__ import annotations
 
 import json
+import logging
+import os
 import queue
 import socket
 import threading
+import time
 from typing import Dict
 
+from .common import TranscriptionState
 from .config import DAEMON_HOST, DAEMON_PORT
 from .logging import init_logging
-from .storage import lock_profile, note_dir, read_json, write_json
+from .storage import lock_profile, note_dir, read_json, write_json, lock_note, note_meta_path, update_note_meta
+from .transcribe import transcribe
 
 _jobs: "queue.Queue[Dict[str, str]]" = queue.Queue()
 _running = threading.Event()
@@ -45,34 +50,65 @@ def _receiver() -> None:
                     continue
 
 
-def _transcribe(profile_id: str, note_id: str) -> None:
+def _do_transcription(profile_id: str, note_id: str) -> None:
     """Pretend to transcribe the audio note and store the text."""
     n_dir = note_dir(profile_id, note_id)
-    meta_path = n_dir / "meta.json"
-    audio_path = n_dir / "data.wav"
-    if not meta_path.exists() or not audio_path.exists():
-        return
+    audio_path = note_dir(profile_id, note_id) / "data.mp4"
 
-    # Dummy transcription; real implementation would call a model.
-    transcription = "transcribed audio"
+    if not audio_path.exists():
+        raise FileNotFoundError(f"data.mp4 not found in {n_dir}")
 
-    with lock_profile(profile_id):
-        meta = read_json(meta_path)
-        meta["text"] = transcription
-        meta["wordCount"] = len(transcription.split())
-        meta["transcriptionState"] = "complete"
-        (n_dir / "data.txt").write_text(transcription, encoding="utf-8")
-        write_json(meta_path, meta)
+    update_note_meta(profile_id, note_id, {"transcriptionState": TranscriptionState.IN_PROGRESS})
+
+    try:
+        transcription = transcribe(audio_path)
+    except:
+        update_note_meta(profile_id, note_id, {"transcriptionState": TranscriptionState.FAILED})
+        raise
+
+    update_note_meta(profile_id, note_id, {
+        "transcriptionState": TranscriptionState.DONE,
+        "wordCount": len(transcription.split()),
+    })
+
+    # TODO: note locking not atomic.
+    with lock_note(profile_id, note_id, must_exist=True):
+        with (n_dir / "data.txt").open("w", encoding="utf-8") as fh:
+            fh.write(transcription)
 
 
 def _worker() -> None:
+    processed_count = 0
+    last_log_time = time.perf_counter()
+
     while _running.is_set():
         try:
             job = _jobs.get(timeout=1.0)
         except queue.Empty:
-            continue
-        if job.get("cmd") == "transcribe":
-            _transcribe(job.get("profile_id", ""), job.get("note_id", ""))
+            pass
+        else:
+            logging.info(f"processing job: {job}")
+            start = time.perf_counter()
+
+            try:
+                if job.get("cmd") == "transcribe":
+                    _do_transcription(job.get("profile_id", ""), job.get("note_id", ""))
+                else:
+                    logging.warning(f"ignoring unknown job cmd `{job.get('cmd')}`")
+                    continue
+            except Exception:
+                logging.exception(f"exception whilst processing job {job}")
+
+            logging.info(f"completed job in {time.perf_counter() - start:.4f}s: {job}")
+
+            processed_count += 1
+
+        # Check every loop iteration whether at least 5 seconds have passed
+        now = time.perf_counter()
+        if now - last_log_time >= 5.0:
+            logging.info(f"{processed_count} jobs processed since last log")
+            processed_count = 0
+            last_log_time = now
 
 
 def main() -> None:

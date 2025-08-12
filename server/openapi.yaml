@@ -61,7 +61,7 @@ components:
           format: float
           description: Length in seconds of the original audio, if applicable.
         transcriptionState:
-          enum: ["not-applicable", "pending", "complete"]
+          enum: ["not-applicable", "pending", "in-progress", "done", "failed"]
           type: string
           description: "Whether a transcription has been generated yet, if applicable."
 paths:
@@ -143,7 +143,8 @@ paths:
           text/plain:
             schema:
               type: string
-          audio/*:
+            description: UTF8-encoded text.
+          audio/mp4:
             schema:
               type: string
               format: binary
