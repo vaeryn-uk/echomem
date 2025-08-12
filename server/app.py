@@ -11,13 +11,19 @@ import time
 from datetime import datetime
 from pathlib import Path
 from typing import Dict
+from zoneinfo import ZoneInfo
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 
-from server import config
-from storage import (
-    PROFILES_DIR,
+from .config import (
+    DAEMON_HOST,
+    DAEMON_PORT,
+    SERVER_HOST,
+    SERVER_PORT,
+    SERVER_DAEMON_TIMEOUT,
+)
+from .storage import (
     generate_profile_id,
     lock_profile,
     note_dir,
@@ -26,30 +32,40 @@ from storage import (
     write_json,
 )
 
-HOST = "0.0.0.0"
-PORT = 8000
-DAEMON_HOST = "127.0.0.1"
-DAEMON_PORT = 8765
-
 app = FastAPI()
 security = HTTPBasic()
 
 
 def _ensure_daemon() -> None:
     try:
-        with socket.create_connection((DAEMON_HOST, DAEMON_PORT), timeout=1):
+        with socket.create_connection(
+            (DAEMON_HOST.get(), DAEMON_PORT.get()), timeout=SERVER_DAEMON_TIMEOUT.get()
+        ):
             return
     except OSError:
         pass
     # spawn daemon in same working directory
-    subprocess.Popen([sys.executable, Path(__file__).with_name("daemon.py")])
+    subprocess.Popen([sys.executable, "-m", "server.daemon"])
     # wait a moment for daemon to come up
     for _ in range(10):
         try:
-            with socket.create_connection((DAEMON_HOST, DAEMON_PORT), timeout=1):
+            with socket.create_connection(
+                (DAEMON_HOST.get(), DAEMON_PORT.get()),
+                timeout=SERVER_DAEMON_TIMEOUT.get(),
+            ):
                 return
         except OSError:
             time.sleep(0.5)
+
+
+def _send_daemon(msg: Dict[str, str]) -> None:
+    try:
+        with socket.create_connection(
+            (DAEMON_HOST.get(), DAEMON_PORT.get()), timeout=SERVER_DAEMON_TIMEOUT.get()
+        ) as sock:
+            sock.sendall(json.dumps(msg).encode("utf-8"))
+    except OSError:
+        pass
 
 
 def _auth(_: HTTPBasicCredentials = Depends(security)):
@@ -57,19 +73,14 @@ def _auth(_: HTTPBasicCredentials = Depends(security)):
     return True
 
 
-@app.on_event("startup")
-def startup_event() -> None:
-    PROFILES_DIR.mkdir(exist_ok=True)
-    _ensure_daemon()
+_ensure_daemon()
 
 
 @app.get("/config", dependencies=[Depends(_auth)])
 def get_config() -> Dict[str, Dict[str, object]]:
     return {
         "transcription": {
-            "model": config.TRANSCRIPTION_MODEL.get(),
-            "device": config.TRANSCRIPTION_DEVICE.get(),
-            "compute_type": config.TRANSCRIPTION_COMPUTE_TYPE.get(),
+            # TODO: better.
         }
     }
 
@@ -83,7 +94,7 @@ async def create_profile(data: Dict[str, str]) -> Dict[str, str]:
     prof = {
         "id": profile_id,
         "username": username,
-        "created": datetime.utcnow().isoformat(),
+        "created": datetime.now(ZoneInfo("UTC")).isoformat(),
     }
     p_dir = profile_dir(profile_id)
     with lock_profile(profile_id):
@@ -99,16 +110,14 @@ def get_profile(profile_id: str) -> Dict[str, str]:
     return read_json(path)
 
 
-def _send_daemon(msg: Dict[str, str]) -> None:
-    try:
-        with socket.create_connection((DAEMON_HOST, DAEMON_PORT), timeout=1) as sock:
-            sock.sendall(json.dumps(msg).encode("utf-8"))
-    except OSError:
-        pass
-
-
-@app.post("/profiles/{profile_id}/notes/{note_id}", status_code=201, dependencies=[Depends(_auth)])
-async def create_note(profile_id: str, note_id: str, request: Request) -> Dict[str, object]:
+@app.post(
+    "/profiles/{profile_id}/notes/{note_id}",
+    status_code=201,
+    dependencies=[Depends(_auth)],
+)
+async def create_note(
+    profile_id: str, note_id: str, request: Request
+) -> Dict[str, object]:
     if not (profile_dir(profile_id) / "profile.json").exists():
         raise HTTPException(404, "profile not found")
     content_type = request.headers.get("content-type", "")
@@ -147,7 +156,9 @@ async def create_note(profile_id: str, note_id: str, request: Request) -> Dict[s
             }
             write_json(n_dir / "meta.json", meta)
     if meta["transcriptionState"] == "pending":
-        _send_daemon({"cmd": "transcribe", "profile_id": profile_id, "note_id": note_id})
+        _send_daemon(
+            {"cmd": "transcribe", "profile_id": profile_id, "note_id": note_id}
+        )
     return meta
 
 
@@ -158,14 +169,18 @@ def get_note(profile_id: str, note_id: str) -> Dict[str, object]:
         raise HTTPException(404, "note not found")
     meta = read_json(meta_path)
     data_txt = note_dir(profile_id, note_id) / "data.txt"
-    data = data_txt.read_text(encoding="utf-8") if data_txt.exists() else meta.get("text", "")
+    data = (
+        data_txt.read_text(encoding="utf-8")
+        if data_txt.exists()
+        else meta.get("text", "")
+    )
     return {"meta": meta, "data": data}
 
 
 def main() -> None:
     import uvicorn
 
-    uvicorn.run(app, host=HOST, port=PORT)
+    uvicorn.run(app, host=SERVER_HOST.get(), port=SERVER_PORT.get())
 
 
 if __name__ == "__main__":

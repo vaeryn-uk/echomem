@@ -9,10 +9,8 @@ import socket
 import threading
 from typing import Dict
 
-from storage import lock_profile, read_json, write_json, note_dir
-
-HOST = "127.0.0.1"
-PORT = 8765
+from .config import DAEMON_HOST, DAEMON_PORT
+from .storage import lock_profile, read_json, write_json, note_dir
 
 _jobs: "queue.Queue[Dict[str, str]]" = queue.Queue()
 _running = threading.Event()
@@ -22,7 +20,7 @@ def _receiver() -> None:
     """Accept JSON commands over a TCP socket and enqueue them."""
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as srv:
         srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        srv.bind((HOST, PORT))
+        srv.bind((DAEMON_HOST.get(), DAEMON_PORT.get()))
         srv.listen()
         srv.settimeout(1.0)
         while _running.is_set():

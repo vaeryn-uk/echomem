@@ -23,31 +23,18 @@ from __future__ import annotations
 
 import argparse
 import os
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Generic, TypeVar
 
 import yaml
 
-__all__ = [
-    "ConfigVar",
-    "TRANSCRIPTION_MODEL",
-    "TRANSCRIPTION_DEVICE",
-    "TRANSCRIPTION_COMPUTE_TYPE",
-    "TRANSCRIPTION_LANGUAGE",
-    "TRANSCRIPTION_BEAM_SIZE",
-    "TRANSCRIPTION_VAD",
-    "TRANSCRIPTION_SAMPLE_RATE",
-    "TRANSCRIPTION_BLOCK_SECONDS",
-    "TRANSCRIPTION_PROCESS_INTERVAL",
-    "TRANSCRIPTION_CONTEXT_SECONDS",
-    "TRANSCRIPTION_TIMESTAMPS",
-]
-
-
 _registry: list["ConfigVar"] = []
 
+T = TypeVar("T")
 
-class ConfigVar:
+
+class ConfigVar(Generic[T]):
     """Represents a single configuration variable.
 
     Parameters
@@ -62,16 +49,31 @@ class ConfigVar:
         Description shown in ``--help`` output.
     """
 
-    def __init__(self, name: str, default: Any = None, *, type: type = str, help: str | None = None):
+    def __init__(
+        self,
+        name: str,
+        default: Any = None,
+        *,
+        type: type = str,
+        help: str | None = None,
+        choices: list[T] | None = None,
+        process_fn: Callable[[Any], T] = None,
+    ):
         self.name = name
         self.default = default
         self.type = type
         self.help = help
+        self.choices = choices
+        self.process_fn = process_fn
         _registry.append(self)
 
-    def get(self) -> Any:
+    def get(self) -> T:
         """Return the resolved value for this configuration variable."""
-        return _manager.get(self)
+        return (
+            self.process_fn(_manager.get(self))
+            if self.process_fn
+            else _manager.get(self)
+        )
 
 
 class _Manager:
@@ -150,75 +152,113 @@ _manager = _Manager()
 
 
 # ---- Transcription config variables --------------------------------------
-TRANSCRIPTION_MODEL = ConfigVar(
+TRANSCRIPTION_MODEL = ConfigVar[str](
     "transcription.model",
     default="small",
     help="Model size or path (e.g., tiny, base, small, medium, large-v3).",
 )
 
-TRANSCRIPTION_DEVICE = ConfigVar(
+TRANSCRIPTION_DEVICE = ConfigVar[str](
     "transcription.device",
     default="auto",
     help="Device: auto, cpu, cuda, or specific GPU id.",
 )
 
-TRANSCRIPTION_COMPUTE_TYPE = ConfigVar(
+TRANSCRIPTION_COMPUTE_TYPE = ConfigVar[str](
     "transcription.compute_type",
     default="auto",
     help="Compute type: auto, int8, int8_float16, float16, float32.",
+    choices=["auto", "int8", "int8_float16", "float16", "float32"],
 )
 
-TRANSCRIPTION_LANGUAGE = ConfigVar(
+TRANSCRIPTION_LANGUAGE = ConfigVar[str](
     "transcription.language",
     default=None,
     help="Force language code (e.g., en, fr). Default: auto-detect.",
 )
 
-TRANSCRIPTION_BEAM_SIZE = ConfigVar(
+TRANSCRIPTION_BEAM_SIZE = ConfigVar[str](
     "transcription.beam_size",
     default=1,
     type=int,
     help="Beam size (1 = greedy).",
 )
 
-TRANSCRIPTION_VAD = ConfigVar(
+TRANSCRIPTION_VAD = ConfigVar[bool](
     "transcription.vad",
     default=False,
     type=bool,
     help="Enable VAD filtering.",
 )
 
-TRANSCRIPTION_SAMPLE_RATE = ConfigVar(
+TRANSCRIPTION_SAMPLE_RATE = ConfigVar[int](
     "transcription.sample_rate",
     default=16000,
     type=int,
     help="Capture sample rate (Hz).",
 )
 
-TRANSCRIPTION_BLOCK_SECONDS = ConfigVar(
+TRANSCRIPTION_BLOCK_SECONDS = ConfigVar[float](
     "transcription.block_seconds",
     default=0.5,
     type=float,
     help="Audio block size pulled from the mic.",
 )
 
-TRANSCRIPTION_PROCESS_INTERVAL = ConfigVar(
+TRANSCRIPTION_PROCESS_INTERVAL = ConfigVar[float](
     "transcription.process_interval",
     default=5.0,
     type=float,
     help="How often (s) to run transcription.",
 )
 
-TRANSCRIPTION_CONTEXT_SECONDS = ConfigVar(
+TRANSCRIPTION_CONTEXT_SECONDS = ConfigVar[float](
     "transcription.context_seconds",
     default=120.0,
     type=float,
     help="Keep this much recent audio for context.",
 )
 
-TRANSCRIPTION_TIMESTAMPS = ConfigVar(
+TRANSCRIPTION_TIMESTAMPS = ConfigVar[bool](
     "transcription.timestamps",
     default=False,
     type=bool,
     help="Print timestamps with each segment.",
+)
+
+PROFILES_DIRECTORY = ConfigVar[Path](
+    "storage.profiles",
+    default="profiles",
+    help="Directory where profiles are stored. Relative to current working directory.",
+    process_fn=lambda x: Path(x).resolve() if x else None,
+)
+
+DAEMON_HOST = ConfigVar[str](
+    "daemon.host",
+    default="127.0.0.1",
+    help="Where the daemon can be reached via a TCP socket.",
+)
+
+DAEMON_PORT = ConfigVar[int](
+    "daemon.port",
+    default=8765,
+    help="Where the daemon can be reached via a TCP socket",
+)
+
+SERVER_HOST = ConfigVar[str](
+    "server.host",
+    default="0.0.0.0",
+    help="The host the HTTP server listens on",
+)
+
+SERVER_PORT = ConfigVar[int](
+    "server.port",
+    default=8000,
+    help="The port the HTTP server listens on",
+)
+
+SERVER_DAEMON_TIMEOUT = ConfigVar[float](
+    "server.daemon_timeout",
+    default=0.5,
+    help="How long (s) the server will wait for a connection to the daemon before timing out",
 )
