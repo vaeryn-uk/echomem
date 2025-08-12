@@ -1,6 +1,8 @@
 # Nomem
 
-An AI organiser and assistant to help remember things, built on local-running technologies only.
+An AI organiser and assistant to help remember things, built on technologies that run locally.
+
+A decent GPU is recommended.
 
 ## Scratch
 
