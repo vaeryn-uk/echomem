@@ -119,10 +119,6 @@ class _Manager:
         if self._loaded:
             return
 
-        # defaults
-        for var in _registry:
-            self._values[var.name] = var.default
-
         # YAML file
         yaml_cfg = self._load_yaml()
         for var in _registry:
@@ -148,6 +144,11 @@ class _Manager:
 
             if hasattr(args, dest) and getattr(args, dest) is not None:
                 self._values[var.name] = self._cast(getattr(args, dest), var.type)
+
+        # defaults
+        for var in _registry:
+            if var.name not in self._values:
+                self._values[var.name] = var.default
 
         self._loaded = True
 
@@ -282,6 +283,7 @@ DAEMON_HOST = ConfigVar[str](
 DAEMON_PORT = ConfigVar[int](
     "daemon.port",
     default=8765,
+    type=int,
     help="Where the daemon can be reached via a TCP socket",
 )
 
@@ -308,6 +310,7 @@ SERVER_HOST = ConfigVar[str](
 SERVER_PORT = ConfigVar[int](
     "server.port",
     default=8000,
+    type=int,
     help="The port the HTTP server listens on",
 )
 
@@ -319,6 +322,6 @@ SERVER_DAEMON_TIMEOUT = ConfigVar[float](
 
 SERVER_MDNS_HOST = ConfigVar[str](
     "server.mdns_host",
-    default=None,
+    default="nomem",
     help="Hostname to advertise via mDNS (without .local). If unset, mDNS is disabled.",
 )

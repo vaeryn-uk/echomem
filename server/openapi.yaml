@@ -90,11 +90,21 @@ components:
           $ref: '#/components/schemas/JobsMap'
           description: A collection of jobs related to this note, keyed by job name.
 paths:
+  /status:
+    get:
+      description: Shows status information about the running nomem server
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+          description: Status info
   /config:
     get:
       summary: Get server configuration.
       security:
-        - default: []
+        - default: [ ]
       responses:
         '200':
           description: Current server configuration.
@@ -106,14 +116,14 @@ paths:
     post:
       summary: Create a profile.
       security:
-        - default: []
+        - default: [ ]
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [username]
+              required: [ username ]
               properties:
                 username:
                   type: string
@@ -128,7 +138,7 @@ paths:
     get:
       summary: Retrieve a profile.
       security:
-        - default: []
+        - default: [ ]
       parameters:
         - name: profileId
           in: path
@@ -146,7 +156,7 @@ paths:
     get:
       summary: List notes for a profile.
       security:
-        - default: []
+        - default: [ ]
       parameters:
         - name: profileId
           in: path
@@ -181,7 +191,7 @@ paths:
     post:
       summary: Create a note for a profile.
       security:
-        - default: []
+        - default: [ ]
       description: Push the raw form of a note. This may override existing notes if the same `noteId` is sent twice.
       parameters:
         - name: profileId
@@ -218,7 +228,7 @@ paths:
     get:
       summary: Retrieve a note's metadata and text.
       security:
-        - default: []
+        - default: [ ]
       parameters:
         - name: profileId
           in: path
