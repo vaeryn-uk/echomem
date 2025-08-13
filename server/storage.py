@@ -5,6 +5,8 @@ import shutil
 
 import portalocker
 
+from .daemon.job import JobCmd, JobState, Job
+
 """Filesystem utilities for storing profiles and notes."""
 
 from contextlib import contextmanager
@@ -122,6 +124,12 @@ class Note:
             meta.update(new_data)
             write_json(self.meta_path(), meta)
             return meta
+
+    def update_job(self, job: Job):
+        with self.lock():
+            existing = self.get_meta().get("jobs", {})
+            existing[job.cmd] = job.to_json_dict()
+            self.update_meta({"jobs": existing})
 
 
 @contextmanager

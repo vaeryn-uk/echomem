@@ -32,7 +32,8 @@ uv run ruff check --select I,F401 --fix server
 package = true
 
 [project.scripts]
-server = "server.app:main"
+nomem-server = "server.app:main"
+nomem-daemon = "server.daemon.app:main"
 
 [tool.setuptools.packages.find]
 include = ["server*"]

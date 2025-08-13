@@ -26,6 +26,7 @@ from .config import (
     resolved_dict,
     arg_parser,
 )
+from .daemon.job import JobCmd, Job
 from .logging import init_logging
 from .storage import (
     generate_profile_id,
@@ -53,7 +54,7 @@ def _ensure_daemon() -> None:
         pass
 
     # spawn daemon in same working directory
-    _daemon_proc = subprocess.Popen([sys.executable, "-m", "server.daemon"])
+    _daemon_proc = subprocess.Popen(["nomem-daemon"])
 
     # wait a moment for daemon to come up
     for _ in range(10):
@@ -87,14 +88,14 @@ def _cleanup_daemon():
 atexit.register(_cleanup_daemon)
 
 
-def _send_daemon(msg: Dict[str, str]) -> None:
+def _send_daemon(job : Job) -> None:
     _ensure_daemon()
 
     try:
         with socket.create_connection(
             (DAEMON_HOST.get(), DAEMON_PORT.get()), timeout=SERVER_DAEMON_TIMEOUT.get()
         ) as sock:
-            sock.sendall(json.dumps(msg).encode("utf-8"))
+            sock.sendall(json.dumps(job.to_json_dict()).encode("utf-8"))
     except OSError:
         logging.exception("failed to send message to daemon")
         pass
@@ -187,9 +188,7 @@ async def create_note(
     note.update_meta(meta)
 
     if meta["transcriptionState"] == "pending":
-        _send_daemon(
-            {"cmd": "transcribe", "profile_id": profile_id, "note_id": note_id}
-        )
+        _send_daemon(Job.new(JobCmd.Transcribe, profile_id=profile_id, note_id=note_id))
 
     return meta
 

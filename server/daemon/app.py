@@ -9,15 +9,15 @@ import queue
 import socket
 import threading
 import time
-from typing import Dict
+from typing import Optional
 
-from .common import TranscriptionState
-from .config import DAEMON_HOST, DAEMON_PORT
-from .logging import init_logging
-from .storage import Note
+from .job import Job, JobCmd
+from ..config import DAEMON_HOST, DAEMON_PORT
+from ..logging import init_logging
+from ..storage import Note
 from .transcribe import transcribe
 
-_jobs: "queue.Queue[Dict[str, str]]" = queue.Queue()
+_jobs: "queue.Queue[Job]" = queue.Queue()
 _running = threading.Event()
 
 
@@ -44,30 +44,26 @@ def _receiver() -> None:
                     continue
                 try:
                     msg = json.loads(data.decode("utf-8"))
-                    _jobs.put(msg)
+                    try:
+                        job = Job.from_json_dict(msg)
+                    except ValueError:
+                        logging.exception(f"ignoring invalid job: {msg}")
+                        continue
+                    _jobs.put(job)
                 except json.JSONDecodeError:
                     continue
 
 
-def _do_transcription(profile_id: str, note_id: str) -> None:
-    """Pretend to transcribe the audio note and store the text."""
-    note = Note(profile_id, note_id, create_if_not_exists=False)
+def _do_transcribe(note : Note) -> None:
     audio_path = note.dir / "data.mp4"
 
     if not audio_path.exists():
         raise FileNotFoundError(f"data.mp4 not found in {note.dir}")
 
-    note.update_meta({"transcriptionState": TranscriptionState.IN_PROGRESS})
-
-    try:
-        transcription = transcribe(audio_path)
-    except Exception:
-        note.update_meta({"transcriptionState": TranscriptionState.FAILED})
-        raise
+    transcription = transcribe(audio_path)
 
     with note.lock():
         note.update_meta({
-            "transcriptionState": TranscriptionState.DONE,
             "wordCount": len(transcription.split()),
         })
         with (note.dir / "data.txt").open("w", encoding="utf-8") as fh:
@@ -87,16 +83,33 @@ def _worker() -> None:
             logging.info(f"processing job: {job}")
             start = time.perf_counter()
 
+            note : Optional[Note] = None
+
             try:
-                if job.get("cmd") == "transcribe":
-                    _do_transcription(job.get("profile_id", ""), job.get("note_id", ""))
+                job.start()
+
+                # first resolve a note if possible to persist job status.
+                if job.cmd == JobCmd.Transcribe:
+                    note = Note(job.args.get("profile_id"), job.args.get("note_id", ""), create_if_not_exists=False)
+
+                if note:
+                    note.update_job(job)
+
+                if job.cmd == JobCmd.Transcribe:
+                    _do_transcribe(note)
                 else:
                     logging.warning(f"ignoring unknown job cmd `{job.get('cmd')}`")
                     continue
-            except Exception:
-                logging.exception(f"exception whilst processing job {job}")
 
-            logging.info(f"completed job in {time.perf_counter() - start:.4f}s: {job}")
+                job.done()
+
+                if note:
+                    note.update_job(job)
+
+                logging.info(f"completed job in {time.perf_counter() - start:.4f}s: {job}")
+            except Exception:
+                job.fail()
+                logging.exception(f"job processing failed in {time.perf_counter() - start:.4f}s: {job} ")
 
             processed_count += 1
 
@@ -109,6 +122,7 @@ def _worker() -> None:
 
 
 def main() -> None:
+    init_logging("daemon")
     _running.set()
     recv_thread = threading.Thread(target=_receiver, daemon=True)
     recv_thread.start()
@@ -119,8 +133,3 @@ def main() -> None:
     finally:
         _running.clear()
         recv_thread.join()
-
-
-if __name__ == "__main__":
-    init_logging("daemon")
-    main()
