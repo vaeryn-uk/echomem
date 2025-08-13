@@ -1,3 +1,4 @@
+import logging
 from pathlib import Path
 
 from faster_whisper import WhisperModel
@@ -35,8 +36,8 @@ def transcribe(audio_file : Path) -> str:
         if not text:
             continue
         if show_timestamps:
-            out += f"[{seg.start:7.2f} -> {seg.end:7.2f}] {text}"
+            out += f"[{seg.start:7.2f} -> {seg.end:7.2f}] {text}\n"
         else:
-            out += text
+            out += text + "\n"
 
     return out

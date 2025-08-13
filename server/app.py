@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import atexit
 from datetime import datetime, timezone
 import json
 import logging
@@ -10,7 +11,8 @@ import socket
 import subprocess
 import sys
 import time
-from typing import Dict
+from subprocess import Popen
+from typing import Dict, Optional
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
@@ -22,23 +24,26 @@ from .config import (
     SERVER_HOST,
     SERVER_PORT,
     resolved_dict,
+    arg_parser,
 )
 from .logging import init_logging
 from .storage import (
     generate_profile_id,
-    init_note_storage,
     lock_profile,
-    note_dir,
     profile_dir,
     read_json,
     write_json,
+    Note,
 )
 
 app = FastAPI()
 security = HTTPBasic()
 
+_daemon_proc : Optional[Popen] = None
 
 def _ensure_daemon() -> None:
+    global _daemon_proc
+
     try:
         with socket.create_connection(
             (DAEMON_HOST.get(), DAEMON_PORT.get()), timeout=SERVER_DAEMON_TIMEOUT.get()
@@ -46,8 +51,10 @@ def _ensure_daemon() -> None:
             return
     except OSError:
         pass
+
     # spawn daemon in same working directory
-    subprocess.Popen([sys.executable, "-m", "server.daemon"])
+    _daemon_proc = subprocess.Popen([sys.executable, "-m", "server.daemon"])
+
     # wait a moment for daemon to come up
     for _ in range(10):
         try:
@@ -58,6 +65,26 @@ def _ensure_daemon() -> None:
                 return
         except OSError:
             time.sleep(0.5)
+
+
+def _cleanup_daemon():
+    if not _daemon_proc:
+        return
+
+    # note: cannot use logging here as too late in the stack.
+    if _daemon_proc.poll() is None:  # still running
+        print(f"server attempting to shutdown daemon (pid: {str(_daemon_proc.pid)}) cleanly")
+        _daemon_proc.terminate()     # send SIGTERM
+        try:
+            _daemon_proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            print("server attempting to force daemon shutdown")
+            _daemon_proc.kill()      # force kill if needed
+        print("daemon shutdown")
+
+
+# TODO: Register this before uvicorn shutdown or somewhere early?
+atexit.register(_cleanup_daemon)
 
 
 def _send_daemon(msg: Dict[str, str]) -> None:
@@ -76,9 +103,6 @@ def _send_daemon(msg: Dict[str, str]) -> None:
 def _auth(_: HTTPBasicCredentials = Depends(security)):
     # Placeholder: accept any credentials
     return True
-
-
-_ensure_daemon()
 
 
 @app.get("/config", dependencies=[Depends(_auth)])
@@ -124,7 +148,8 @@ async def create_note(
 
     content_type = request.headers.get("content-type", "").split(";")[0].strip()
 
-    with init_note_storage(profile_id, note_id) as n_dir:
+    note = Note(profile_id, note_id)
+    with note.init_storage() as n_dir:
         if content_type == "text/plain":        # Read the body as text
             text_data = await request.body()
             text_data = text_data.decode("utf-8")
@@ -159,7 +184,7 @@ async def create_note(
                 "transcriptionState": "pending",
             }
 
-    write_json(n_dir / "meta.json", meta)
+    note.update_meta(meta)
 
     if meta["transcriptionState"] == "pending":
         _send_daemon(
@@ -171,15 +196,11 @@ async def create_note(
 
 @app.get("/profiles/{profile_id}/notes/{note_id}", dependencies=[Depends(_auth)])
 def get_note(profile_id: str, note_id: str) -> Dict[str, object]:
-    meta_path = note_dir(profile_id, note_id) / "meta.json"
-    if not meta_path.exists():
-        raise HTTPException(404, "note not found")
-    meta = read_json(meta_path)
-    data_txt = note_dir(profile_id, note_id) / "data.txt"
+    note = Note(profile_id, note_id, create_if_not_exists=False)
+    meta = note.get_meta()
+    data_txt = note.dir / "data.txt"
     data = (
-        data_txt.read_text(encoding="utf-8")
-        if data_txt.exists()
-        else meta.get("text", "")
+        data_txt.read_text(encoding="utf-8") if data_txt.exists() else meta.get("text", "")
     )
     return {"meta": meta, "data": data}
 
@@ -187,9 +208,11 @@ def get_note(profile_id: str, note_id: str) -> Dict[str, object]:
 def main() -> None:
     import uvicorn
 
+    _ = arg_parser().parse_args() # Just validating.
+
     init_logging("server")
+
+    _ensure_daemon()
+
     uvicorn.run(app, host=SERVER_HOST.get(), port=SERVER_PORT.get(), log_config=None)
 
-
-if __name__ == "__main__":
-    main()

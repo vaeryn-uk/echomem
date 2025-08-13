@@ -22,6 +22,7 @@ model_name = TRANSCRIPTION_MODEL.get()
 from __future__ import annotations
 
 import argparse
+from argparse import ArgumentParser
 from collections.abc import Callable
 import logging
 import os
@@ -68,8 +69,13 @@ class ConfigVar(Generic[T]):
         self.process_fn = process_fn
         _registry.append(self)
 
-    def env_name(self):
+    @property
+    def env_name(self) -> Optional[str]:
         return f"NOMEM_{self.name.upper().replace('.', '_')}"
+
+    @property
+    def cli_arg_name(self) -> Optional[str]:
+        return self.name
 
     def get(self) -> T:
         """Return the resolved value for this configuration variable."""
@@ -126,23 +132,22 @@ class _Manager:
 
         # environment variables
         for var in _registry:
-            if var.env_name() in os.environ:
+            if var.env_name in os.environ:
                 self._values[var.name] = self._cast(
-                    os.environ[var.env_name()], var.type
+                    os.environ[var.env_name], var.type
                 )
 
         # command line arguments
-        parser = argparse.ArgumentParser(add_help=False)
-        for var in _registry:
-            arg = f"--{var.name}"
-            dest = var.name.replace(".", "_")
-            if var.type is bool:
-                parser.add_argument(arg, dest=dest, action="store_true", help=var.help)
-            else:
-                parser.add_argument(arg, dest=dest, type=var.type, help=var.help)
+        parser = arg_parser()
         args, _ = parser.parse_known_args()
         for var in _registry:
-            dest = var.name.replace(".", "_")
+            dest = var.cli_arg_name.replace(".", "_")
+
+            if var.name in self._values:
+                # Have already set a value. We still leave these in the parser above (for later re-use),
+                # but shouldn't set from it, as bool falsy will overwrite env/configfile otherwise.
+                continue
+
             if hasattr(args, dest) and getattr(args, dest) is not None:
                 self._values[var.name] = self._cast(getattr(args, dest), var.type)
 
@@ -154,6 +159,22 @@ class _Manager:
 
 
 _manager = _Manager()
+
+def arg_parser() -> ArgumentParser:
+    parser = argparse.ArgumentParser()
+    for var in _registry:
+        if not var.cli_arg_name:
+            continue
+
+        arg = f"--{var.cli_arg_name}"
+
+        dest = var.cli_arg_name.replace(".", "_")
+
+        if var.type is bool:
+            parser.add_argument(arg, dest=dest, action="store_true", help=var.help)
+        else:
+            parser.add_argument(arg, dest=dest, type=var.type, help=var.help)
+    return parser
 
 
 def resolved_dict() -> dict:
@@ -243,7 +264,7 @@ TRANSCRIPTION_TIMESTAMPS = ConfigVar[bool](
     "transcription.timestamps",
     default=False,
     type=bool,
-    help="Print timestamps with each segment.",
+    help="Include timestamps in generated transcriptions.",
 )
 
 PROFILES_DIRECTORY = ConfigVar[Path](

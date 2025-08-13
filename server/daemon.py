@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import queue
 import socket
 import threading
@@ -15,7 +14,7 @@ from typing import Dict
 from .common import TranscriptionState
 from .config import DAEMON_HOST, DAEMON_PORT
 from .logging import init_logging
-from .storage import lock_profile, note_dir, read_json, write_json, lock_note, note_meta_path, update_note_meta
+from .storage import Note
 from .transcribe import transcribe
 
 _jobs: "queue.Queue[Dict[str, str]]" = queue.Queue()
@@ -52,28 +51,26 @@ def _receiver() -> None:
 
 def _do_transcription(profile_id: str, note_id: str) -> None:
     """Pretend to transcribe the audio note and store the text."""
-    n_dir = note_dir(profile_id, note_id)
-    audio_path = note_dir(profile_id, note_id) / "data.mp4"
+    note = Note(profile_id, note_id, create_if_not_exists=False)
+    audio_path = note.dir / "data.mp4"
 
     if not audio_path.exists():
-        raise FileNotFoundError(f"data.mp4 not found in {n_dir}")
+        raise FileNotFoundError(f"data.mp4 not found in {note.dir}")
 
-    update_note_meta(profile_id, note_id, {"transcriptionState": TranscriptionState.IN_PROGRESS})
+    note.update_meta({"transcriptionState": TranscriptionState.IN_PROGRESS})
 
     try:
         transcription = transcribe(audio_path)
-    except:
-        update_note_meta(profile_id, note_id, {"transcriptionState": TranscriptionState.FAILED})
+    except Exception:
+        note.update_meta({"transcriptionState": TranscriptionState.FAILED})
         raise
 
-    update_note_meta(profile_id, note_id, {
-        "transcriptionState": TranscriptionState.DONE,
-        "wordCount": len(transcription.split()),
-    })
-
-    # TODO: note locking not atomic.
-    with lock_note(profile_id, note_id, must_exist=True):
-        with (n_dir / "data.txt").open("w", encoding="utf-8") as fh:
+    with note.lock():
+        note.update_meta({
+            "transcriptionState": TranscriptionState.DONE,
+            "wordCount": len(transcription.split()),
+        })
+        with (note.dir / "data.txt").open("w", encoding="utf-8") as fh:
             fh.write(transcription)
 
 
