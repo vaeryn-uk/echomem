@@ -56,7 +56,7 @@ def list_notes(
     """Retrieve note stubs ordered by insertion sequence."""
     with connect(db_path) as conn:
         cur = conn.execute(
-            "SELECT id, created_at, title FROM notes ORDER BY created_at LIMIT ? OFFSET ?",
+            "SELECT id, created_at, title FROM notes ORDER BY created_at DESC LIMIT ? OFFSET ?",
             (limit, offset),
         )
         return [{
