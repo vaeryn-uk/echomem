@@ -101,6 +101,7 @@ class Profile:
             return {}
         return read_json(path)
 
+
 class Note:
     """
     Abstraction over a note's on-disk representation.
@@ -196,20 +197,6 @@ class Note:
             existing = self.get_meta().get("jobs", {})
             existing[job.cmd] = job.to_json_dict()
             self.update_meta({"jobs": existing})
-
-
-@contextmanager
-def lock_profile(profile_id: str) -> Iterator[None]:
-    """Acquire an exclusive lock for a profile's directory (cross-platform)."""
-    pdir = profile_dir(profile_id)
-    pdir.mkdir(parents=True, exist_ok=True)
-    lock_path = pdir / ".lock"
-    with open(lock_path, "w") as fh:
-        portalocker.lock(fh, portalocker.LOCK_EX)
-        try:
-            yield
-        finally:
-            portalocker.unlock(fh)
 
 
 def read_json(path: Path) -> dict:

@@ -11,9 +11,10 @@ import threading
 import time
 from typing import Optional
 
+from server.storage.storage import Note, Profile
+
 from ..config import DAEMON_HOST, DAEMON_PORT
 from ..logging import init_logging
-from server.storage.storage import Note, Profile
 from .job import Job, JobCmd
 from .transcribe import transcribe
 

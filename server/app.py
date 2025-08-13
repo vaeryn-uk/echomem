@@ -16,6 +16,10 @@ from typing import Dict, Optional
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 
+from server.storage.storage import (
+    Profile,
+)
+
 from .config import (
     DAEMON_HOST,
     DAEMON_PORT,
@@ -27,14 +31,6 @@ from .config import (
 )
 from .daemon.job import Job, JobCmd
 from .logging import init_logging
-from server.storage.storage import (
-    Note,
-    generate_profile_id,
-    lock_profile,
-    profile_dir,
-    read_json,
-    write_json, Profile,
-)
 
 app = FastAPI()
 security = HTTPBasic()
