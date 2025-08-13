@@ -5,7 +5,7 @@ import shutil
 
 import portalocker
 
-from .daemon.job import JobCmd, JobState, Job
+from .daemon.job import Job
 
 """Filesystem utilities for storing profiles and notes."""
 
@@ -46,7 +46,9 @@ class Note:
     Use this when you need to read or write to a note's meta or contents.
     """
 
-    def __init__(self, profile_id: str, note_id: str, create_if_not_exists: bool = True):
+    def __init__(
+        self, profile_id: str, note_id: str, create_if_not_exists: bool = True
+    ):
         self.profile_id = profile_id
         self.note_id = note_id
         self.dir = profile_dir(profile_id) / note_id

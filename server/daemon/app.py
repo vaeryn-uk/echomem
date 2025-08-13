@@ -11,10 +11,10 @@ import threading
 import time
 from typing import Optional
 
-from .job import Job, JobCmd
 from ..config import DAEMON_HOST, DAEMON_PORT
 from ..logging import init_logging
 from ..storage import Note
+from .job import Job, JobCmd
 from .transcribe import transcribe
 
 _jobs: "queue.Queue[Job]" = queue.Queue()
@@ -54,7 +54,7 @@ def _receiver() -> None:
                     continue
 
 
-def _do_transcribe(note : Note) -> None:
+def _do_transcribe(note: Note) -> None:
     audio_path = note.dir / "data.mp4"
 
     if not audio_path.exists():
@@ -63,9 +63,11 @@ def _do_transcribe(note : Note) -> None:
     transcription = transcribe(audio_path)
 
     with note.lock():
-        note.update_meta({
-            "wordCount": len(transcription.split()),
-        })
+        note.update_meta(
+            {
+                "wordCount": len(transcription.split()),
+            }
+        )
         with (note.dir / "data.txt").open("w", encoding="utf-8") as fh:
             fh.write(transcription)
 
@@ -83,14 +85,14 @@ def _worker() -> None:
             logging.info(f"processing job: {job}")
             start = time.perf_counter()
 
-            note : Optional[Note] = None
+            note: Optional[Note] = None
 
             try:
                 job.start()
 
                 # first resolve a note if possible to persist job status.
-                if job.cmd == JobCmd.Transcribe:
-                    note = Note(job.args.get("profile_id"), job.args.get("note_id", ""), create_if_not_exists=False)
+                if job.note is not None:
+                    note = Note(job.profile, job.note, create_if_not_exists=False)
 
                 if note:
                     note.update_job(job)
@@ -98,7 +100,7 @@ def _worker() -> None:
                 if job.cmd == JobCmd.Transcribe:
                     _do_transcribe(note)
                 else:
-                    logging.warning(f"ignoring unknown job cmd `{job.get('cmd')}`")
+                    logging.warning(f"ignoring unknown job cmd `{job.cmd.value}`")
                     continue
 
                 job.done()
@@ -106,10 +108,14 @@ def _worker() -> None:
                 if note:
                     note.update_job(job)
 
-                logging.info(f"completed job in {time.perf_counter() - start:.4f}s: {job}")
+                logging.info(
+                    f"completed job in {time.perf_counter() - start:.4f}s: {job}"
+                )
             except Exception:
                 job.fail()
-                logging.exception(f"job processing failed in {time.perf_counter() - start:.4f}s: {job} ")
+                logging.exception(
+                    f"job processing failed in {time.perf_counter() - start:.4f}s: {job} "
+                )
 
             processed_count += 1
 

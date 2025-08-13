@@ -29,9 +29,41 @@ components:
           type: string
           description: When the profile was created.
           format: date-time
+    Job:
+      type: object
+      required: [state, cmd, queuedAt]
+      properties:
+        state:
+          type: string
+          description: Current job state.
+          enum: ["not-applicable", "pending", "in-progress", "done", "failed"]
+        cmd:
+          enum: ["transcribe", "summarize"]
+          type: string
+          description: The command or operation this job represents.
+        queuedAt:
+          type: string
+          format: date-time
+          description: When the job was queued.
+        startedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the job began processing.
+        completedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the job finished processing.
+    JobsMap:
+      type: object
+      properties:
+        transcribe:
+          $ref: '#/components/schemas/Job'
+      description: Mapping of job names to their status objects.
     NoteMeta:
       type: object
-      required: [id, profileId, contentType, text, size, wordCount, transcriptionState]
+      required: [id, profileId, contentType, text, size, wordCount, jobs]
       properties:
         id:
           type: string
@@ -39,16 +71,10 @@ components:
           description: Note identifier.
         profileId:
           type: string
-        rawType:
-          type: string
-          enum: [text, audio]
-          description: Original form of the note before any processing.
         contentType:
           type: string
+          example: "text/plain"
           description: Original mimetype of the note before any processing.
-        text:
-          type: string
-          description: Raw text note or audio transcription.
         size:
           type: integer
           format: int64
@@ -60,10 +86,9 @@ components:
           type: number
           format: float
           description: Length in seconds of the original audio, if applicable.
-        transcriptionState:
-          enum: ["not-applicable", "pending", "in-progress", "done", "failed"]
-          type: string
-          description: "Whether a transcription has been generated yet, if applicable."
+        jobs:
+          $ref: '#/components/schemas/JobsMap'
+          description: A collection of jobs related to this note, keyed by job name.
 paths:
   /config:
     get:
@@ -150,7 +175,7 @@ paths:
               format: binary
       responses:
         '201':
-          description: Note stored and/or transcribed.
+          description: Note stored and/or processed.
           content:
             application/json:
               schema:

@@ -1,7 +1,7 @@
 import dataclasses
 import datetime
 from enum import Enum
-from typing import Optional, Any
+from typing import Any, Optional
 
 
 class JobState(str, Enum):
@@ -11,26 +11,31 @@ class JobState(str, Enum):
     DONE = "done"
     FAILED = "failed"
 
+
 @dataclasses.dataclass
 class Job:
     state: JobState
     cmd: "JobCmd"
     queued_at: datetime
+    profile: str
+    note: Optional[str] = None
     started_at: Optional[datetime] = None
-    completed_at : Optional[datetime] = None
-    args : Optional[dict] = None
+    completed_at: Optional[datetime] = None
+    args: Optional[dict] = None
 
     @staticmethod
-    def new(cmd: "JobCmd", **kwargs) -> "Job":
+    def new(cmd: "JobCmd", profile_id: str, note_id: str = None, **kwargs) -> "Job":
         return Job(
             state=JobState.PENDING,
             cmd=cmd,
+            profile=profile_id,
+            note=note_id,
             queued_at=datetime.datetime.now(),
             args=kwargs,
         )
 
     @staticmethod
-    def from_json_dict(data : dict[str, Any]):
+    def from_json_dict(data: dict[str, Any]):
         obj = Job.__new__(Job)
 
         if "state" in data:
@@ -45,9 +50,15 @@ class Job:
             obj.completed_at = datetime.datetime.fromisoformat(data["completedAt"])
         if "args" in data:
             obj.args = data["args"]
+        if "profile" in data:
+            obj.profile = data["profile"]
+        if "note" in data:
+            obj.note = data["note"]
 
-        if not obj.state or obj.queued_at is None:
-            raise ValueError(f"cannot create job from with invalid json data: {str(data)}")
+        if not obj.state or obj.queued_at is None or obj.profile is None:
+            raise ValueError(
+                f"cannot create job from with invalid json data: {str(data)}"
+            )
 
         return obj
 
@@ -65,6 +76,25 @@ class Job:
     def fail(self):
         self.state = JobState.FAILED
 
+    def __str__(self):
+        parts = [
+            f"{self.cmd.value} ({self.state.value})",
+            f"profile={self.profile}",
+        ]
+
+        if self.note:
+            parts.append(f"note={self.note}")
+
+        parts.append(f"queued={self.queued_at}")
+
+        if self.started_at:
+            parts.append(f"started={self.started_at}")
+
+        if self.completed_at:
+            parts.append(f"completed={self.completed_at}")
+
+        return ", ".join(parts)
+
     def to_json_dict(self) -> dict:
         return {
             "state": self.state.value,
@@ -73,7 +103,10 @@ class Job:
             "startedAt": self.started_at.isoformat() if self.started_at else None,
             "completedAt": self.completed_at.isoformat() if self.completed_at else None,
             "args": self.args,
+            "profile": self.profile,
+            "note": str(self.note) if self.note else None,
         }
+
 
 class JobCmd(str, Enum):
     Transcribe = "transcribe"

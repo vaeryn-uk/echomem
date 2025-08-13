@@ -1,13 +1,19 @@
-import logging
 from pathlib import Path
 
 from faster_whisper import WhisperModel
 
-from server.config import TRANSCRIPTION_LANGUAGE, TRANSCRIPTION_BEAM_SIZE, TRANSCRIPTION_VAD, TRANSCRIPTION_DEVICE, \
-    TRANSCRIPTION_MODEL, TRANSCRIPTION_COMPUTE_TYPE, TRANSCRIPTION_TIMESTAMPS
+from server.config import (
+    TRANSCRIPTION_BEAM_SIZE,
+    TRANSCRIPTION_COMPUTE_TYPE,
+    TRANSCRIPTION_DEVICE,
+    TRANSCRIPTION_LANGUAGE,
+    TRANSCRIPTION_MODEL,
+    TRANSCRIPTION_TIMESTAMPS,
+    TRANSCRIPTION_VAD,
+)
 
 
-def transcribe(audio_file : Path) -> str:
+def transcribe(audio_file: Path) -> str:
     if not audio_file.exists():
         raise FileNotFoundError(f"Audio file not found: {audio_file}")
 

@@ -9,9 +9,8 @@ import json
 import logging
 import socket
 import subprocess
-import sys
-import time
 from subprocess import Popen
+import time
 from typing import Dict, Optional
 
 from fastapi import Depends, FastAPI, HTTPException, Request
@@ -23,24 +22,25 @@ from .config import (
     SERVER_DAEMON_TIMEOUT,
     SERVER_HOST,
     SERVER_PORT,
-    resolved_dict,
     arg_parser,
+    resolved_dict,
 )
-from .daemon.job import JobCmd, Job
+from .daemon.job import Job, JobCmd
 from .logging import init_logging
 from .storage import (
+    Note,
     generate_profile_id,
     lock_profile,
     profile_dir,
     read_json,
     write_json,
-    Note,
 )
 
 app = FastAPI()
 security = HTTPBasic()
 
-_daemon_proc : Optional[Popen] = None
+_daemon_proc: Optional[Popen] = None
+
 
 def _ensure_daemon() -> None:
     global _daemon_proc
@@ -74,13 +74,15 @@ def _cleanup_daemon():
 
     # note: cannot use logging here as too late in the stack.
     if _daemon_proc.poll() is None:  # still running
-        print(f"server attempting to shutdown daemon (pid: {str(_daemon_proc.pid)}) cleanly")
-        _daemon_proc.terminate()     # send SIGTERM
+        print(
+            f"server attempting to shutdown daemon (pid: {str(_daemon_proc.pid)}) cleanly"
+        )
+        _daemon_proc.terminate()  # send SIGTERM
         try:
             _daemon_proc.wait(timeout=5)
         except subprocess.TimeoutExpired:
             print("server attempting to force daemon shutdown")
-            _daemon_proc.kill()      # force kill if needed
+            _daemon_proc.kill()  # force kill if needed
         print("daemon shutdown")
 
 
@@ -88,7 +90,7 @@ def _cleanup_daemon():
 atexit.register(_cleanup_daemon)
 
 
-def _send_daemon(job : Job) -> None:
+def _send_daemon(job: Job) -> None:
     _ensure_daemon()
 
     try:
@@ -151,22 +153,19 @@ async def create_note(
 
     note = Note(profile_id, note_id)
     with note.init_storage() as n_dir:
-        if content_type == "text/plain":        # Read the body as text
+        if content_type == "text/plain":  # Read the body as text
             text_data = await request.body()
             text_data = text_data.decode("utf-8")
             meta = {
                 "id": note_id,
                 "profileId": profile_id,
                 "contentType": "text/plain",
-                "rawType": "text",
-                "text": text_data,
                 "size": len(text_data.encode("utf-8")),
                 "wordCount": len(text_data.split()),
-                "transcriptionState": "done",
             }
             (n_dir / "data.txt").write_text(text_data, encoding="utf-8")
 
-        elif content_type == "audio/mp4" :
+        elif content_type == "audio/mp4":
             # Read the body as binary — this works for chunked transfer as well
             audio_path = n_dir / "data.mp4"
             with audio_path.open("wb") as f:
@@ -178,17 +177,13 @@ async def create_note(
                 "id": note_id,
                 "profileId": profile_id,
                 "contentType": "audio/mp4",
-                "rawType": "audio",
-                "text": "",
                 "size": size,
                 "wordCount": 0,
-                "transcriptionState": "pending",
             }
 
-    note.update_meta(meta)
+            _send_daemon(Job.new(JobCmd.Transcribe, profile_id, note_id))
 
-    if meta["transcriptionState"] == "pending":
-        _send_daemon(Job.new(JobCmd.Transcribe, profile_id=profile_id, note_id=note_id))
+    note.update_meta(meta)
 
     return meta
 
@@ -197,9 +192,21 @@ async def create_note(
 def get_note(profile_id: str, note_id: str) -> Dict[str, object]:
     note = Note(profile_id, note_id, create_if_not_exists=False)
     meta = note.get_meta()
+
+    if "jobs" in meta:
+        for cmd, job in meta["jobs"].items():
+            if "args" in job:
+                del job["args"]
+            if "profile" in job:
+                del job["profile"]
+            if "note" in job:
+                del job["note"]
+
     data_txt = note.dir / "data.txt"
     data = (
-        data_txt.read_text(encoding="utf-8") if data_txt.exists() else meta.get("text", "")
+        data_txt.read_text(encoding="utf-8")
+        if data_txt.exists()
+        else meta.get("text", "")
     )
     return {"meta": meta, "data": data}
 
@@ -207,11 +214,10 @@ def get_note(profile_id: str, note_id: str) -> Dict[str, object]:
 def main() -> None:
     import uvicorn
 
-    _ = arg_parser().parse_args() # Just validating.
+    _ = arg_parser().parse_args()  # Just validating.
 
     init_logging("server")
 
     _ensure_daemon()
 
     uvicorn.run(app, host=SERVER_HOST.get(), port=SERVER_PORT.get(), log_config=None)
-
