@@ -11,7 +11,7 @@ import socket
 import subprocess
 from subprocess import Popen
 import time
-from typing import Dict, Optional
+from typing import Dict, Optional, Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
@@ -141,23 +141,28 @@ async def create_note(
     profile_id: str, note_id: str, request: Request
 ) -> Dict[str, object]:
     try:
-        note = Profile(profile_id).note(note_id)
+        profile = Profile(profile_id)
     except FileNotFoundError:
         raise HTTPException(404, "profile not found")
+    note = profile.note(note_id)
 
     content_type = request.headers.get("content-type", "").split(";")[0].strip()
+
+    meta : Dict[str, Any] = {
+        "id": note_id,
+        "createdAt": datetime.now(timezone.utc).isoformat(),
+        "profileId": profile_id,
+    }
 
     with note.init_storage() as n_dir:
         if content_type == "text/plain":  # Read the body as text
             text_data = await request.body()
             text_data = text_data.decode("utf-8")
-            meta = {
-                "id": note_id,
-                "profileId": profile_id,
-                "contentType": "text/plain",
-                "size": len(text_data.encode("utf-8")),
-                "wordCount": len(text_data.split()),
-            }
+
+            meta["contentType"] = "text/plain"
+            meta["size"] = len(text_data.encode("utf-8"))
+            meta["wordCount"] = len(text_data.split())
+
             (n_dir / "data.txt").write_text(text_data, encoding="utf-8")
 
         elif content_type == "audio/mp4":
@@ -168,19 +173,25 @@ async def create_note(
                     f.write(chunk)
 
             size = audio_path.stat().st_size
-            meta = {
-                "id": note_id,
-                "profileId": profile_id,
-                "contentType": "audio/mp4",
-                "size": size,
-                "wordCount": 0,
-            }
+
+            meta["size"] = size
+            meta["contentType"] = "audio/mp4"
+            meta["wordCount"] = None
 
             _send_daemon(Job.new(JobCmd.Transcribe, profile_id, note_id))
 
     note.update_meta(meta)
 
     return meta
+
+
+@app.get("/profiles/{profile_id}/notes", dependencies=[Depends(_auth)])
+def list_notes(
+    profile_id: str, limit: int = 100, offset: int = 0
+) -> Dict[str, object]:
+    profile = Profile(profile_id)
+    notes = profile.list_notes(limit=limit, offset=offset)
+    return {"notes": notes}
 
 
 @app.get("/profiles/{profile_id}/notes/{note_id}", dependencies=[Depends(_auth)])

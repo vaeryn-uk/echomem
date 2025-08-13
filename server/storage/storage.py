@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+from datetime import datetime, timezone
 import logging
 import shutil
 
 import portalocker
 
 from server.daemon.job import Job
+from .db import upsert_note
 
 """Filesystem utilities for storing profiles and notes."""
 
@@ -17,6 +19,7 @@ import string
 from typing import IO, Iterator, Optional
 
 from server.config import PROFILES_DIRECTORY
+from . import db
 
 
 def storage_init():
@@ -101,6 +104,13 @@ class Profile:
             return {}
         return read_json(path)
 
+    @property
+    def notes_db_path(self) -> Path:
+        return self.dir / "notes.db"
+
+    def list_notes(self, limit: int = 100, offset: int = 0):
+        return db.list_notes(self.notes_db_path, limit, offset)
+
 
 class Note:
     """
@@ -131,20 +141,9 @@ class Note:
 
         This must be acquired for any write operations within this note.
         """
-        if self._lock_fh is None:
-            self.dir.mkdir(parents=True, exist_ok=True)
-            lock_path = self.dir / ".lock"
-            fh = open(lock_path, "w")
-            portalocker.lock(fh, portalocker.LOCK_EX)
-            self._lock_fh = fh
-            try:
-                yield
-            finally:
-                portalocker.unlock(fh)
-                fh.close()
-                self._lock_fh = None
-        else:
-            # Already locked; no-op for re-entrant usage.
+
+        # For simplicity, we just lock the whole profile for now.
+        with self.profile.lock():
             yield
 
     @contextmanager
@@ -190,7 +189,16 @@ class Note:
             meta = self.get_meta()
             meta.update(new_data)
             write_json(self.meta_path(), meta)
-            return meta
+
+            # Update profile-level database with stub information
+            upsert_note(
+                self.profile.notes_db_path,
+                self.note_id,
+                created_at=datetime.fromisoformat(meta["createdAt"]) if "createdAt" in meta else datetime.now(timezone.utc),
+                title=meta.get("title", None),
+            )
+
+        return meta
 
     def update_job(self, job: Job):
         with self.lock():
