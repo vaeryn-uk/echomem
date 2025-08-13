@@ -17,6 +17,7 @@ import string
 from typing import IO, Iterator, Optional
 
 from server.config import PROFILES_DIRECTORY
+from . import db
 
 
 def storage_init():
@@ -100,6 +101,21 @@ class Profile:
         if not path.exists():
             return {}
         return read_json(path)
+
+    def db_path(self) -> Path:
+        return self.dir / "notes.db"
+
+    def _db_conn(self):
+        return db.connect(self.db_path())
+
+    def add_note_stub(self, meta: dict) -> None:
+        with self.lock():
+            with self._db_conn() as conn:
+                db.upsert_note(conn, meta)
+
+    def list_notes(self, limit: int = 100, offset: int = 0):
+        with self._db_conn() as conn:
+            return db.list_notes(conn, limit, offset)
 
 
 class Note:
@@ -190,7 +206,10 @@ class Note:
             meta = self.get_meta()
             meta.update(new_data)
             write_json(self.meta_path(), meta)
-            return meta
+
+        # Update profile-level database with stub information
+        self.profile.add_note_stub(meta)
+        return meta
 
     def update_job(self, job: Job):
         with self.lock():

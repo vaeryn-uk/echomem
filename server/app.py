@@ -141,9 +141,10 @@ async def create_note(
     profile_id: str, note_id: str, request: Request
 ) -> Dict[str, object]:
     try:
-        note = Profile(profile_id).note(note_id)
+        profile = Profile(profile_id)
     except FileNotFoundError:
         raise HTTPException(404, "profile not found")
+    note = profile.note(note_id)
 
     content_type = request.headers.get("content-type", "").split(";")[0].strip()
 
@@ -181,6 +182,15 @@ async def create_note(
     note.update_meta(meta)
 
     return meta
+
+
+@app.get("/profiles/{profile_id}/notes", dependencies=[Depends(_auth)])
+def list_notes(
+    profile_id: str, limit: int = 100, offset: int = 0
+) -> Dict[str, object]:
+    profile = Profile(profile_id)
+    notes = profile.list_notes(limit=limit, offset=offset)
+    return {"notes": notes}
 
 
 @app.get("/profiles/{profile_id}/notes/{note_id}", dependencies=[Depends(_auth)])
