@@ -13,7 +13,7 @@ from typing import Optional
 
 from ..config import DAEMON_HOST, DAEMON_PORT
 from ..logging import init_logging
-from ..storage import Note
+from server.storage.storage import Note, Profile
 from .job import Job, JobCmd
 from .transcribe import transcribe
 
@@ -85,6 +85,7 @@ def _worker() -> None:
             logging.info(f"processing job: {job}")
             start = time.perf_counter()
 
+            profile = Profile(job.profile, create_if_not_exists=False)
             note: Optional[Note] = None
 
             try:
@@ -92,7 +93,7 @@ def _worker() -> None:
 
                 # first resolve a note if possible to persist job status.
                 if job.note is not None:
-                    note = Note(job.profile, job.note, create_if_not_exists=False)
+                    note = profile.note(job.note, create_if_not_exists=False)
 
                 if note:
                     note.update_job(job)

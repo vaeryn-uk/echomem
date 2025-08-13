@@ -5,7 +5,7 @@ import shutil
 
 import portalocker
 
-from .daemon.job import Job
+from server.daemon.job import Job
 
 """Filesystem utilities for storing profiles and notes."""
 
@@ -16,7 +16,7 @@ import random
 import string
 from typing import IO, Iterator, Optional
 
-from .config import PROFILES_DIRECTORY
+from server.config import PROFILES_DIRECTORY
 
 
 def storage_init():
@@ -39,6 +39,68 @@ def profile_dir(profile_id: str) -> Path:
     return PROFILES_DIRECTORY.get() / profile_id
 
 
+class Profile:
+    def __init__(self, profile_id: str, create_if_not_exists: bool = True):
+        self.id = profile_id
+        self._lock_fh: Optional[IO[str]] = None
+
+        if create_if_not_exists:
+            self.dir.mkdir(parents=True, exist_ok=True)
+        elif not self.dir.exists():
+            raise FileNotFoundError(f"profile {profile_id} does not exist")
+
+    @staticmethod
+    def new():
+        return Profile(generate_profile_id())
+
+    def note(self, node_id: str, create_if_not_exists: bool = True) -> Note:
+        return Note(self, node_id, create_if_not_exists)
+
+    @property
+    def dir(self) -> Path:
+        return profile_dir(self.id)
+
+    def update_meta(self, new_data: dict) -> dict:
+        with self.lock():
+            meta = self.get_meta()
+            meta.update(new_data)
+            write_json(self.meta_path(), meta)
+            return meta
+
+    @contextmanager
+    def lock(self) -> Iterator[None]:
+        """
+        Acquire an exclusive lock for this profile if not already locked.
+
+        This must be acquired for any write operations within this profile.
+        Note that Notes are locked separately; notes can still be accessed
+        even when its Profile is locked.
+        """
+        if self._lock_fh is None:
+            self.dir.mkdir(parents=True, exist_ok=True)
+            lock_path = self.dir / ".lock"
+            fh = open(lock_path, "w")
+            portalocker.lock(fh, portalocker.LOCK_EX)
+            self._lock_fh = fh
+            try:
+                yield
+            finally:
+                portalocker.unlock(fh)
+                fh.close()
+                self._lock_fh = None
+        else:
+            # Already locked; no-op for re-entrant usage.
+            yield
+
+    def meta_path(self) -> Path:
+        return self.dir / "meta.json"
+
+    def get_meta(self) -> dict:
+        path = self.meta_path()
+        if not path.exists():
+            return {}
+        return read_json(path)
+
 class Note:
     """
     Abstraction over a note's on-disk representation.
@@ -47,16 +109,18 @@ class Note:
     """
 
     def __init__(
-        self, profile_id: str, note_id: str, create_if_not_exists: bool = True
+        self, profile: Profile, note_id: str, create_if_not_exists: bool = True
     ):
-        self.profile_id = profile_id
+        self.profile = profile
         self.note_id = note_id
-        self.dir = profile_dir(profile_id) / note_id
+        self.dir = self.profile.dir / note_id
+
         if not self.dir.exists():
             if create_if_not_exists:
                 self.dir.mkdir(parents=True, exist_ok=True)
             else:
                 raise FileNotFoundError(f"note {note_id} does not exist")
+
         self._lock_fh: Optional[IO[str]] = None
 
     @contextmanager

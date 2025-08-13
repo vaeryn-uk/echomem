@@ -27,13 +27,13 @@ from .config import (
 )
 from .daemon.job import Job, JobCmd
 from .logging import init_logging
-from .storage import (
+from server.storage.storage import (
     Note,
     generate_profile_id,
     lock_profile,
     profile_dir,
     read_json,
-    write_json,
+    write_json, Profile,
 )
 
 app = FastAPI()
@@ -118,24 +118,22 @@ async def create_profile(data: Dict[str, str]) -> Dict[str, str]:
     username = data.get("username")
     if not username:
         raise HTTPException(400, "username required")
-    profile_id = generate_profile_id()
-    prof = {
-        "id": profile_id,
+    profile = Profile.new()
+
+    prof_data = {
+        "id": profile.id,
         "username": username,
         "created": datetime.now(timezone.utc).isoformat(),
     }
-    p_dir = profile_dir(profile_id)
-    with lock_profile(profile_id):
-        write_json(p_dir / "profile.json", prof)
-    return prof
+
+    profile.update_meta(prof_data)
+
+    return prof_data
 
 
 @app.get("/profiles/{profile_id}", dependencies=[Depends(_auth)])
 def get_profile(profile_id: str) -> Dict[str, str]:
-    path = profile_dir(profile_id) / "profile.json"
-    if not path.exists():
-        raise HTTPException(404, "profile not found")
-    return read_json(path)
+    return Profile(profile_id).get_meta()
 
 
 @app.post(
@@ -146,12 +144,13 @@ def get_profile(profile_id: str) -> Dict[str, str]:
 async def create_note(
     profile_id: str, note_id: str, request: Request
 ) -> Dict[str, object]:
-    if not (profile_dir(profile_id) / "profile.json").exists():
+    try:
+        note = Profile(profile_id).note(note_id)
+    except FileNotFoundError:
         raise HTTPException(404, "profile not found")
 
     content_type = request.headers.get("content-type", "").split(";")[0].strip()
 
-    note = Note(profile_id, note_id)
     with note.init_storage() as n_dir:
         if content_type == "text/plain":  # Read the body as text
             text_data = await request.body()
@@ -190,7 +189,7 @@ async def create_note(
 
 @app.get("/profiles/{profile_id}/notes/{note_id}", dependencies=[Depends(_auth)])
 def get_note(profile_id: str, note_id: str) -> Dict[str, object]:
-    note = Note(profile_id, note_id, create_if_not_exists=False)
+    note = Profile(profile_id).note(note_id, create_if_not_exists=False)
     meta = note.get_meta()
 
     if "jobs" in meta:
