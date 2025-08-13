@@ -1,47 +1,205 @@
 package com.vaeryn.nomem
 
+import android.Manifest
+import android.media.MediaRecorder
 import android.os.Bundle
+import android.util.Log
+import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Scaffold
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.material3.TextField
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInteropFilter
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
 import com.vaeryn.nomem.ui.theme.MyApplicationTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.UUID
 
 class MainActivity : ComponentActivity() {
+
+    private var recorder: MediaRecorder? = null
+    private var currentFile: File? = null
+    private var currentNoteId: String? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
             MyApplicationTheme {
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    Greeting(
-                        name = "Android",
-                        modifier = Modifier.padding(innerPadding)
-                    )
+                MainScreen()
+            }
+        }
+    }
+
+    private fun startRecording() {
+        currentNoteId = UUID.randomUUID().toString()
+        currentFile = File(cacheDir, "$currentNoteId.m4a")
+        recorder = MediaRecorder().apply {
+            setAudioSource(MediaRecorder.AudioSource.MIC)
+            setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            setOutputFile(currentFile!!.absolutePath)
+            prepare()
+            start()
+        }
+    }
+
+    private fun stopRecording(serverUrl: String, profileId: String) {
+        recorder?.run {
+            try {
+                stop()
+            } catch (e: Exception) {
+                Log.e("MainActivity", "stop failed", e)
+            }
+            release()
+        }
+        recorder = null
+        val file = currentFile ?: return
+        val noteId = currentNoteId ?: return
+        if (profileId.isBlank()) {
+            file.delete()
+            return
+        }
+        lifecycleScope.launch {
+            uploadNote(serverUrl, profileId, noteId, file)
+            file.delete()
+        }
+    }
+
+    private suspend fun uploadNote(
+        baseUrl: String,
+        profileId: String,
+        noteId: String,
+        file: File
+    ) = withContext(Dispatchers.IO) {
+        try {
+            val endpoint = "${baseUrl.trimEnd('/')}/profiles/$profileId/notes/$noteId"
+            val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                doOutput = true
+                setRequestProperty("Content-Type", "audio/mp4")
+            }
+            file.inputStream().use { input ->
+                conn.outputStream.use { output ->
+                    input.copyTo(output)
                 }
             }
+            conn.responseCode
+            conn.disconnect()
+        } catch (e: Exception) {
+            Log.e("MainActivity", "upload failed", e)
+        }
+    }
+
+    @Composable
+    fun MainScreen() {
+        val context = LocalContext.current
+        var serverUrl by remember { mutableStateOf("http://nomem.local/") }
+        var profileId by remember { mutableStateOf("") }
+        var connected by remember { mutableStateOf(false) }
+
+        LaunchedEffect(serverUrl) {
+            while (true) {
+                connected = pingServer(serverUrl)
+                delay(5000)
+            }
+        }
+
+        val permission = Manifest.permission.RECORD_AUDIO
+        var hasPermission by remember {
+            mutableStateOf(
+                ContextCompat.checkSelfPermission(context, permission) ==
+                    android.content.pm.PackageManager.PERMISSION_GRANTED
+            )
+        }
+        val permissionLauncher =
+            rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+                hasPermission = it
+            }
+
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextField(
+                    value = serverUrl,
+                    onValueChange = { serverUrl = it },
+                    label = { Text("Server URL") },
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    modifier = Modifier
+                        .size(16.dp)
+                        .clip(CircleShape)
+                        .background(if (connected) Color.Green else Color.Red)
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            TextField(
+                value = profileId,
+                onValueChange = { profileId = it },
+                label = { Text("Profile ID") },
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(16.dp))
+            Button(
+                onClick = {},
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .pointerInteropFilter { event ->
+                        when (event.action) {
+                            MotionEvent.ACTION_DOWN -> {
+                                if (!hasPermission) {
+                                    permissionLauncher.launch(permission)
+                                } else {
+                                    startRecording()
+                                }
+                                true
+                            }
+                            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                                stopRecording(serverUrl, profileId)
+                                true
+                            }
+                            else -> false
+                        }
+                    }
+            ) {
+                Text("Hold to Record")
+            }
+        }
+    }
+
+    private suspend fun pingServer(baseUrl: String): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val url = "${baseUrl.trimEnd('/')}/ping"
+            val conn = URL(url).openConnection() as HttpURLConnection
+            conn.connectTimeout = 1000
+            conn.readTimeout = 1000
+            val code = conn.responseCode
+            conn.disconnect()
+            code == 200
+        } catch (e: Exception) {
+            false
         }
     }
 }
 
-@Composable
-fun Greeting(name: String, modifier: Modifier = Modifier) {
-    Text(
-        text = "Hello $name!",
-        modifier = modifier
-    )
-}
-
-@Preview(showBackground = true)
-@Composable
-fun GreetingPreview() {
-    MyApplicationTheme {
-        Greeting("Android")
-    }
-}
