@@ -13,6 +13,7 @@ dependencies = [
     "uvicorn",
     "portalocker",
     "concurrent-log-handler>=0.9.28",
+    "zeroconf",
 ]
 
 [dependency-groups]

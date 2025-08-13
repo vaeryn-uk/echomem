@@ -11,11 +11,12 @@ import socket
 import subprocess
 from subprocess import Popen
 import time
-from typing import Dict, Optional, Any
+from typing import Any, Dict, Optional
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 
+from server.network import MDNSService
 from server.storage.storage import (
     Profile,
 )
@@ -25,6 +26,7 @@ from .config import (
     DAEMON_PORT,
     SERVER_DAEMON_TIMEOUT,
     SERVER_HOST,
+    SERVER_MDNS_HOST,
     SERVER_PORT,
     arg_parser,
     resolved_dict,
@@ -36,6 +38,7 @@ app = FastAPI()
 security = HTTPBasic()
 
 _daemon_proc: Optional[Popen] = None
+_mdns: Optional[MDNSService] = None
 
 
 def _ensure_daemon() -> None:
@@ -64,6 +67,17 @@ def _ensure_daemon() -> None:
             time.sleep(0.5)
 
 
+def _init_mdns() -> None:
+    global _mdns
+
+    host = SERVER_MDNS_HOST.get()
+    if not host:
+        return
+
+    _mdns = MDNSService(host, SERVER_PORT.get())
+    _mdns.start()
+
+
 def _cleanup_daemon():
     if not _daemon_proc:
         return
@@ -84,6 +98,14 @@ def _cleanup_daemon():
 
 # TODO: Register this before uvicorn shutdown or somewhere early?
 atexit.register(_cleanup_daemon)
+
+
+def _cleanup_mdns():
+    if _mdns:
+        _mdns.stop()
+
+
+atexit.register(_cleanup_mdns)
 
 
 def _send_daemon(job: Job) -> None:
@@ -148,7 +170,7 @@ async def create_note(
 
     content_type = request.headers.get("content-type", "").split(";")[0].strip()
 
-    meta : Dict[str, Any] = {
+    meta: Dict[str, Any] = {
         "id": note_id,
         "createdAt": datetime.now(timezone.utc).isoformat(),
         "profileId": profile_id,
@@ -186,9 +208,7 @@ async def create_note(
 
 
 @app.get("/profiles/{profile_id}/notes", dependencies=[Depends(_auth)])
-def list_notes(
-    profile_id: str, limit: int = 100, offset: int = 0
-) -> Dict[str, object]:
+def list_notes(profile_id: str, limit: int = 100, offset: int = 0) -> Dict[str, object]:
     profile = Profile(profile_id)
     notes = profile.list_notes(limit=limit, offset=offset)
     return {"notes": notes}
@@ -225,5 +245,6 @@ def main() -> None:
     init_logging("server")
 
     _ensure_daemon()
+    _init_mdns()
 
     uvicorn.run(app, host=SERVER_HOST.get(), port=SERVER_PORT.get(), log_config=None)

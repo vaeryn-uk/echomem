@@ -316,3 +316,9 @@ SERVER_DAEMON_TIMEOUT = ConfigVar[float](
     default=0.5,
     help="How long (s) the server will wait for a connection to the daemon before timing out",
 )
+
+SERVER_MDNS_HOST = ConfigVar[str](
+    "server.mdns_host",
+    default=None,
+    help="Hostname to advertise via mDNS (without .local). If unset, mDNS is disabled.",
+)
