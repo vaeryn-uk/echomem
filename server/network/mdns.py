@@ -10,6 +10,15 @@ from typing import Optional
 from zeroconf import ServiceInfo, Zeroconf
 
 
+# Get LAN IP (replace '192.168.' prefix with your network’s)
+def _get_lan_ip():
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.connect(("8.8.8.8", 80))
+    ip = s.getsockname()[0]
+    s.close()
+    return ip
+
+
 @dataclass
 class MDNSService:
     """Advertise an HTTP service via mDNS."""
@@ -25,9 +34,10 @@ class MDNSService:
             return
 
         try:
-            addr = socket.gethostbyname(socket.gethostname())
+            addr = _get_lan_ip()
         except OSError:
-            addr = "127.0.0.1"
+            logging.exception(f"cannot start mdns service: failed to get LAN IP")
+            raise
 
         self._zeroconf = Zeroconf()
         self._info = ServiceInfo(
@@ -37,6 +47,9 @@ class MDNSService:
             port=self.port,
             server=f"{self.hostname}.local.",
         )
+
+        logging.info(f"starting mdns advertisement: {self._info} (IP: {addr})")
+
         try:
             self._zeroconf.register_service(self._info)
         except Exception:  # pragma: no cover - defensive programming
@@ -47,6 +60,7 @@ class MDNSService:
         """Stop advertising the service."""
         if self._zeroconf and self._info:
             try:
+                logging.info(f"shutting down mdns service")
                 self._zeroconf.unregister_service(self._info)
             finally:
                 self._zeroconf.close()

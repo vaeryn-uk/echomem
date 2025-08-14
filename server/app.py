@@ -126,6 +126,12 @@ def _auth(_: HTTPBasicCredentials = Depends(security)):
     return True
 
 
+@app.get("/status")
+def status() -> dict:
+    return {
+        "status": "todo",
+    }
+
 @app.get("/config", dependencies=[Depends(_auth)])
 def get_config() -> Dict[str, Dict[str, object]]:
     return resolved_dict()
