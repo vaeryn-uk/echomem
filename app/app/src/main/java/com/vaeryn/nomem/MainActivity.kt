@@ -15,6 +15,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
@@ -34,6 +36,7 @@ import com.vaeryn.nomem.ui.theme.MyApplicationTheme
 import androidx.room.Room
 import com.vaeryn.nomem.data.AppDatabase
 import com.vaeryn.nomem.data.Note
+import java.text.DateFormat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -42,12 +45,14 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
+import java.util.Date
 
 class MainActivity : ComponentActivity() {
 
     private var recorder: MediaRecorder? = null
     private var currentFile: File? = null
     private var currentNoteId: String? = null
+    private var startTime: Long = 0L
     private lateinit var nsdManager: NsdManager
     private var discoveryListener: NsdManager.DiscoveryListener? = null
     private var serverUrl by mutableStateOf<String?>(null)
@@ -69,6 +74,7 @@ class MainActivity : ComponentActivity() {
     private fun startRecording() {
         currentNoteId = UUID.randomUUID().toString()
         currentFile = File(filesDir, "$currentNoteId.m4a")
+        startTime = System.currentTimeMillis()
         recorder = MediaRecorder().apply {
             setAudioSource(MediaRecorder.AudioSource.MIC)
             setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
@@ -91,6 +97,8 @@ class MainActivity : ComponentActivity() {
         recorder = null
         val file = currentFile ?: return
         val noteId = currentNoteId ?: return
+        val createdAt = System.currentTimeMillis()
+        val duration = (createdAt - startTime) / 1000f
         lifecycleScope.launch {
             if (profileId.isNotBlank() && !serverUrl.isNullOrBlank()) {
                 uploadNote(serverUrl, profileId, noteId, file)
@@ -99,7 +107,9 @@ class MainActivity : ComponentActivity() {
                 Note(
                     id = noteId,
                     filePath = file.absolutePath,
-                    timestamp = System.currentTimeMillis()
+                    createdAt = createdAt,
+                    profileId = profileId,
+                    duration = duration
                 )
             )
         }
@@ -186,6 +196,8 @@ class MainActivity : ComponentActivity() {
         val serverUrl = this@MainActivity.serverUrl
         var profileId by remember { mutableStateOf("") }
         var connected by remember { mutableStateOf(false) }
+        val notes by noteDao.getAll().collectAsState(initial = emptyList())
+        val dateFormat = remember { DateFormat.getDateTimeInstance() }
 
         LaunchedEffect(serverUrl) {
             connected = false
@@ -251,6 +263,13 @@ class MainActivity : ComponentActivity() {
                     }
             ) {
                 Text("Hold to Record")
+            }
+            Spacer(Modifier.height(16.dp))
+            LazyColumn {
+                items(notes) { note ->
+                    val date = Date(note.createdAt)
+                    Text("${dateFormat.format(date)} - ${"%.1f".format(note.duration)}s")
+                }
             }
         }
     }
