@@ -74,6 +74,9 @@ class MainActivity : ComponentActivity() {
     private fun startRecording() {
         currentNoteId = UUID.randomUUID().toString()
         currentFile = File(filesDir, "$currentNoteId.m4a")
+
+        Log.i("Nomem", "Starting recording of note $currentNoteId, file: $currentNoteId.m4a")
+
         startTime = System.currentTimeMillis()
         recorder = MediaRecorder().apply {
             setAudioSource(MediaRecorder.AudioSource.MIC)
@@ -112,6 +115,8 @@ class MainActivity : ComponentActivity() {
                     duration = duration
                 )
             )
+
+            Log.i("Nomem", "note recording $noteId stored")
         }
     }
 
@@ -254,10 +259,12 @@ class MainActivity : ComponentActivity() {
                                 }
                                 true
                             }
+
                             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                                 stopRecording(serverUrl, profileId)
                                 true
                             }
+
                             else -> false
                         }
                     }

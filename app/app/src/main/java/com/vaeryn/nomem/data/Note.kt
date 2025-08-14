@@ -15,6 +15,7 @@ import androidx.room.PrimaryKey
 enum class SyncStatus {
     PENDING,
     PROGRESS,
+    FAILED,
     COMPLETE
 }
 
