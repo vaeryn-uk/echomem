@@ -31,6 +31,9 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.vaeryn.nomem.ui.theme.MyApplicationTheme
+import androidx.room.Room
+import com.vaeryn.nomem.data.AppDatabase
+import com.vaeryn.nomem.data.Note
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -48,6 +51,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var nsdManager: NsdManager
     private var discoveryListener: NsdManager.DiscoveryListener? = null
     private var serverUrl by mutableStateOf<String?>(null)
+    private val db by lazy { Room.databaseBuilder(applicationContext, AppDatabase::class.java, "notes.db").build() }
+    private val noteDao by lazy { db.noteDao() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -63,7 +68,7 @@ class MainActivity : ComponentActivity() {
 
     private fun startRecording() {
         currentNoteId = UUID.randomUUID().toString()
-        currentFile = File(cacheDir, "$currentNoteId.m4a")
+        currentFile = File(filesDir, "$currentNoteId.m4a")
         recorder = MediaRecorder().apply {
             setAudioSource(MediaRecorder.AudioSource.MIC)
             setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
@@ -86,13 +91,17 @@ class MainActivity : ComponentActivity() {
         recorder = null
         val file = currentFile ?: return
         val noteId = currentNoteId ?: return
-        if (profileId.isBlank() || serverUrl.isNullOrBlank()) {
-            file.delete()
-            return
-        }
         lifecycleScope.launch {
-            uploadNote(serverUrl, profileId, noteId, file)
-            file.delete()
+            if (profileId.isNotBlank() && !serverUrl.isNullOrBlank()) {
+                uploadNote(serverUrl, profileId, noteId, file)
+            }
+            noteDao.insert(
+                Note(
+                    id = noteId,
+                    filePath = file.absolutePath,
+                    timestamp = System.currentTimeMillis()
+                )
+            )
         }
     }
 
