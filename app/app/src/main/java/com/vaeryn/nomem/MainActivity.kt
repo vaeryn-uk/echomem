@@ -2,7 +2,10 @@ package com.vaeryn.nomem
 
 import android.Manifest
 import android.media.MediaRecorder
+import android.net.nsd.NsdManager
+import android.net.nsd.NsdServiceInfo
 import android.os.Bundle
+import android.content.Context
 import android.util.Log
 import android.view.MotionEvent
 import androidx.activity.ComponentActivity
@@ -42,10 +45,15 @@ class MainActivity : ComponentActivity() {
     private var recorder: MediaRecorder? = null
     private var currentFile: File? = null
     private var currentNoteId: String? = null
+    private lateinit var nsdManager: NsdManager
+    private var discoveryListener: NsdManager.DiscoveryListener? = null
+    private var serverUrl by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        nsdManager = getSystemService(Context.NSD_SERVICE) as NsdManager
+        discoverServer()
         setContent {
             MyApplicationTheme {
                 MainScreen()
@@ -66,7 +74,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun stopRecording(serverUrl: String, profileId: String) {
+    private fun stopRecording(serverUrl: String?, profileId: String) {
         recorder?.run {
             try {
                 stop()
@@ -78,7 +86,7 @@ class MainActivity : ComponentActivity() {
         recorder = null
         val file = currentFile ?: return
         val noteId = currentNoteId ?: return
-        if (profileId.isBlank()) {
+        if (profileId.isBlank() || serverUrl.isNullOrBlank()) {
             file.delete()
             return
         }
@@ -86,6 +94,55 @@ class MainActivity : ComponentActivity() {
             uploadNote(serverUrl, profileId, noteId, file)
             file.delete()
         }
+    }
+
+    private fun discoverServer() {
+        val serviceType = "_http._tcp."
+        discoveryListener = object : NsdManager.DiscoveryListener {
+            override fun onDiscoveryStarted(regType: String) {}
+
+            override fun onServiceFound(service: NsdServiceInfo) {
+                if (service.serviceName == "nomem") {
+                    nsdManager.resolveService(service, object : NsdManager.ResolveListener {
+                        override fun onResolveFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {}
+
+                        override fun onServiceResolved(resolved: NsdServiceInfo) {
+                            val host = resolved.host.hostAddress
+                            val port = resolved.port
+                            serverUrl = "http://$host:$port"
+                            Log.i("mdns", "discovery listener found $serverUrl from $resolved")
+                        }
+                    })
+                }
+            }
+
+
+
+            override fun onServiceLost(service: NsdServiceInfo) {
+                if (service.serviceName == "nomem") {
+                    // Don't actually lose the URL; we'll just fail to connect to it
+                    // if it's gone. This accounts for slow mdns updates at the OS level.
+                    //serverUrl = null
+                }
+            }
+
+            override fun onDiscoveryStopped(serviceType: String) {}
+
+            override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
+                nsdManager.stopServiceDiscovery(this)
+            }
+
+            override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) {
+                nsdManager.stopServiceDiscovery(this)
+            }
+        }
+        Log.i("mdns", "about to start discoverServices()")
+        nsdManager.discoverServices(serviceType, NsdManager.PROTOCOL_DNS_SD, discoveryListener)
+    }
+
+    override fun onDestroy() {
+        discoveryListener?.let { nsdManager.stopServiceDiscovery(it) }
+        super.onDestroy()
     }
 
     private suspend fun uploadNote(
@@ -117,14 +174,17 @@ class MainActivity : ComponentActivity() {
     @Composable
     fun MainScreen() {
         val context = LocalContext.current
-        var serverUrl by remember { mutableStateOf("http://nomem.local/") }
+        val serverUrl = this@MainActivity.serverUrl
         var profileId by remember { mutableStateOf("") }
         var connected by remember { mutableStateOf(false) }
 
         LaunchedEffect(serverUrl) {
-            while (true) {
-                connected = pingServer(serverUrl)
-                delay(5000)
+            connected = false
+            if (serverUrl != null) {
+                while (true) {
+                    connected = checkServerStatus(serverUrl)
+                    delay(5000)
+                }
             }
         }
 
@@ -142,12 +202,7 @@ class MainActivity : ComponentActivity() {
 
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TextField(
-                    value = serverUrl,
-                    onValueChange = { serverUrl = it },
-                    label = { Text("Server URL") },
-                    modifier = Modifier.weight(1f)
-                )
+                Text(serverUrl ?: "Searching for server...")
                 Spacer(Modifier.width(8.dp))
                 Box(
                     modifier = Modifier
@@ -191,9 +246,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private suspend fun pingServer(baseUrl: String): Boolean = withContext(Dispatchers.IO) {
+    private suspend fun checkServerStatus(baseUrl: String): Boolean = withContext(Dispatchers.IO) {
         try {
-            val url = "${baseUrl.trimEnd('/')}/ping"
+            val url = "${baseUrl.trimEnd('/')}/status"
             val conn = URL(url).openConnection() as HttpURLConnection
             conn.connectTimeout = 1000
             conn.readTimeout = 1000
@@ -201,6 +256,7 @@ class MainActivity : ComponentActivity() {
             conn.disconnect()
             code == 200
         } catch (e: Exception) {
+            Log.e("Ping", "Error checking server", e)
             false
         }
     }
