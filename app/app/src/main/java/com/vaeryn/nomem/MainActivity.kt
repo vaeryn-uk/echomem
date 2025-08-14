@@ -110,14 +110,19 @@ class MainActivity : ComponentActivity() {
                             val host = resolved.host.hostAddress
                             val port = resolved.port
                             serverUrl = "http://$host:$port"
+                            Log.i("mdns", "discovery listener found $serverUrl from $resolved")
                         }
                     })
                 }
             }
 
+
+
             override fun onServiceLost(service: NsdServiceInfo) {
                 if (service.serviceName == "nomem") {
-                    serverUrl = null
+                    // Don't actually lose the URL; we'll just fail to connect to it
+                    // if it's gone. This accounts for slow mdns updates at the OS level.
+                    //serverUrl = null
                 }
             }
 
@@ -131,6 +136,7 @@ class MainActivity : ComponentActivity() {
                 nsdManager.stopServiceDiscovery(this)
             }
         }
+        Log.i("mdns", "about to start discoverServices()")
         nsdManager.discoverServices(serviceType, NsdManager.PROTOCOL_DNS_SD, discoveryListener)
     }
 
@@ -250,6 +256,7 @@ class MainActivity : ComponentActivity() {
             conn.disconnect()
             code == 200
         } catch (e: Exception) {
+            Log.e("Ping", "Error checking server", e)
             false
         }
     }
