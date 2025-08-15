@@ -1,13 +1,13 @@
 """Configuration system for nomem.
 
 Configuration values can come from the command line, environment variables,
-and an optional ``nomem.yaml`` file in the current working directory. Values
+and an optional ``nomem.config.yaml`` file in the current working directory. Values
 are namespaced using dotted keys (e.g. ``transcription.model``) and resolved
 with the following precedence:
 
 1. Command line arguments (``--transcription.model=small``)
 2. Environment variables prefixed with ``NOMEM_`` (``NOMEM_TRANSCRIPTION_MODEL=small``)
-3. ``nomem.yaml`` file using nested dictionaries
+3. ``nomem.config.yaml`` file using nested dictionaries
 4. Default value supplied when declaring the variable
 
 Each configuration variable is declared as a ``ConfigVar`` at module level and
@@ -93,7 +93,7 @@ class _Manager:
 
     # ---- loading helpers -------------------------------------------------
     def _load_yaml(self) -> Dict[str, Any]:
-        path = Path("nomem.yaml")
+        path = Path("nomem.config.yaml")
         if path.is_file():
             with path.open("r", encoding="utf-8") as fh:
                 return yaml.safe_load(fh) or {}
