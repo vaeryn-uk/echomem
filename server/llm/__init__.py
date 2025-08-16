@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
+import logging
+import time
 from collections.abc import Iterable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import os
 from typing import Any
+
+import json
+from typing import Callable, Dict, Iterator, List, Optional
 
 from openai import OpenAI
 
@@ -14,61 +19,88 @@ from openai import OpenAI
 class ModelOptions:
     """Configuration for an LLM request."""
 
-    provider: str
+    base_url: str
     model: str
-    tools: Iterable[dict[str, Any]] | None = None
+    api_key: str = "no-key-provided"
+    tools: Iterable[ToolSpec] = field(default_factory=list)
 
 
-def _create_client(provider: str) -> OpenAI:
-    """Create an OpenAI client for the given provider.
+def _create_client(opts: ModelOptions) -> OpenAI:
+    return OpenAI(
+        api_key=opts.api_key, base_url=opts.base_url
+    )
 
-    Looks for ``{PROVIDER}_API_KEY`` and ``{PROVIDER}_BASE_URL`` environment
-    variables to configure the client.
-    """
+class ToolSpec:
+    def __init__(self, name: str, input_schema: dict, func: Callable):
+        self.name = name
+        self.input_schema = input_schema
+        self.func = func
 
-    api_key = os.getenv(f"{provider.upper()}_API_KEY")
-    base_url = os.getenv(f"{provider.upper()}_BASE_URL")
+def request(content : str, options : ModelOptions, instruction: str = None ) -> str:
+    start = time.time()
 
-    kwargs: dict[str, Any] = {}
-    if api_key:
-        kwargs["api_key"] = api_key
-    if base_url:
-        kwargs["base_url"] = base_url
+    client = _create_client(options)
 
-    return OpenAI(**kwargs)
+    logging.info(f"llm request to {options.base_url} started")
 
+    # Build tool specs for the API
+    tool_decls = []
+    registry: Dict[str, Callable] = {}
+    for t in options.tools or []:
+        tool_decls.append({
+            "type": "function",
+            "function": {
+                "name": t.name,
+                "description": getattr(t, "description", ""),
+                "parameters": t.input_schema,
+            },
+        })
+        registry[t.name] = t.func
 
-def request(instruction: str, options: ModelOptions) -> Iterator[str]:
-    """Stream text from an OpenAI-compatible LLM.
+    messages = []
 
-    Parameters
-    ----------
-    instruction:
-        Prompt sent to the model.
-    options:
-        Model and provider configuration.
+    if instruction:
+        messages.append({"role": "system", "content": instruction})
 
-    Returns
-    -------
-    Iterator[str]
-        A generator yielding chunks of text from the model.
-    """
+    messages.append({"role": "user", "content": content})
 
-    client = _create_client(options.provider)
-
-    def _stream() -> Iterator[str]:
-        with client.responses.stream(
+    while True:
+        resp = client.chat.completions.create(
             model=options.model,
-            input=instruction,
-            tools=list(options.tools) if options.tools else None,
-        ) as stream:
-            for event in stream:
-                if event.type == "response.output_text.delta":
-                    yield event.delta
-                elif event.type == "response.error":
-                    raise RuntimeError(event.error.message)
+            messages=messages,
+            tools=tool_decls or None,
+        )
+        msg = resp.choices[0].message
 
-    return _stream()
+        # If the model requested tools, run them
+        if msg.tool_calls:
+            for call in msg.tool_calls:
+                name = call.function.name
+                args = json.loads(call.function.arguments or "{}")
+                func = registry.get(name)
+                logging.info(f"llm calling tool {name} with args {args}")
+                try:
+                    output = func(**args) if func else {"error": f"Unknown tool {name}"}
+                except Exception as e:
+                    output = {"error": str(e)}
+
+                messages.append({
+                    "role": "tool",
+                    "tool_call_id": call.id,
+                    "content": json.dumps(output),
+                })
+
+            # also keep the assistant's tool_call message in history
+            messages.append(msg)
+            continue
+
+        logging.info("llm request completed in %.2f seconds", time.time() - start)
+
+        if not msg.content:
+            raise RuntimeError("no content in response from LLM")
+
+        # No tool calls → final answer
+        return msg.content
 
 
 __all__ = ["ModelOptions", "request"]
