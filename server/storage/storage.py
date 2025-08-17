@@ -1,28 +1,34 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
+from enum import Enum
 import logging
 import shutil
 
 import portalocker
 
-from server.daemon.job import Job
-from .db import upsert_note
+from .db import ReadDbHandle, WriteDbHandle
 
 """Filesystem utilities for storing profiles and notes."""
 
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 import json
-from pathlib import Path
 import random
 import string
-from typing import IO, Iterator, Optional
+from typing import IO, TYPE_CHECKING, TextIO
 
 from server.config import PROFILES_DIRECTORY
+
 from . import db
 
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+    from pathlib import Path
 
-def storage_init():
+    from server.daemon.job import Job
+
+
+def storage_init() -> None:
     PROFILES_DIRECTORY.get().mkdir(exist_ok=True)
 
 
@@ -43,14 +49,15 @@ def profile_dir(profile_id: str) -> Path:
 
 
 class Profile:
-    def __init__(self, profile_id: str, create_if_not_exists: bool = True):
+    def __init__(self, profile_id: str, create_if_not_exists: bool = True) -> None:
         self.id = profile_id
-        self._lock_fh: Optional[IO[str]] = None
+        self._lock_fh: IO[str] | None = None
 
         if create_if_not_exists:
             self.dir.mkdir(parents=True, exist_ok=True)
         elif not self.dir.exists():
-            raise FileNotFoundError(f"profile {profile_id} does not exist")
+            msg = f"profile {profile_id} does not exist"
+            raise FileNotFoundError(msg)
 
     @staticmethod
     def new():
@@ -72,8 +79,7 @@ class Profile:
 
     @contextmanager
     def lock(self) -> Iterator[None]:
-        """
-        Acquire an exclusive lock for this profile if not already locked.
+        """Acquire an exclusive lock for this profile if not already locked.
 
         This must be acquired for any write operations within this profile.
         Note that Notes are locked separately; notes can still be accessed
@@ -105,23 +111,46 @@ class Profile:
         return read_json(path)
 
     @property
-    def notes_db_path(self) -> Path:
-        return self.dir / "notes.db"
+    def db_path(self) -> Path:
+        return self.dir / "profile.sqlite"
+
+    @contextmanager
+    def read_from_db(self) -> Iterator[db.ReadDbHandle]:
+        handle = ReadDbHandle(self.db_path)
+        try:
+            yield handle
+        finally:
+            handle.close()
+
+    @contextmanager
+    def write_to_db(self) -> Iterator[WriteDbHandle]:
+        with self.lock():
+            handle = WriteDbHandle(self.db_path)
+            try:
+                yield handle
+            finally:
+                handle.close()
 
     def list_notes(self, limit: int = 100, offset: int = 0):
-        return db.list_notes(self.notes_db_path, limit, offset)
+        with self.read_from_db() as dbh:
+            return dbh.list_notes(limit, offset)
+
+
+class KnownFile(str, Enum):
+    AUDIO = "raw.mp4"
+    RAW_TEXT = "raw.txt"
+    TRANSCRIBED_TEXT = "transcribed.txt"
 
 
 class Note:
-    """
-    Abstraction over a note's on-disk representation.
+    """Abstraction over a note's on-disk representation.
 
     Use this when you need to read or write to a note's meta or contents.
     """
 
     def __init__(
         self, profile: Profile, note_id: str, create_if_not_exists: bool = True
-    ):
+    ) -> None:
         self.profile = profile
         self.note_id = note_id
         self.dir = self.profile.dir / note_id
@@ -130,26 +159,55 @@ class Note:
             if create_if_not_exists:
                 self.dir.mkdir(parents=True, exist_ok=True)
             else:
-                raise FileNotFoundError(f"note {note_id} does not exist")
+                msg = f"note {note_id} does not exist"
+                raise FileNotFoundError(msg)
 
-        self._lock_fh: Optional[IO[str]] = None
+        self._lock_fh: IO[str] | None = None
+
+    @contextmanager
+    def get_text(self) -> Iterator[TextIO[str]]:
+        if self.file_exists(KnownFile.TRANSCRIBED_TEXT):
+            with self.file_path(KnownFile.TRANSCRIBED_TEXT).open(
+                "r", encoding="utf-8"
+            ) as fh:
+                yield fh
+        elif self.file_exists(KnownFile.RAW_TEXT):
+            with self.file_path(KnownFile.RAW_TEXT).open("r", encoding="utf-8") as fh:
+                yield fh
+
+    @contextmanager
+    def write_file(self, known_file: KnownFile) -> Iterator[IO[str]]:
+        with (
+            self.lock(),
+            (self.dir / known_file.value).open("w", encoding="utf-8") as fh,
+        ):
+            yield fh
+
+    def file_exists(self, known_file: KnownFile) -> bool:
+        return self.file_path(known_file).exists()
+
+    def file_path(self, known_file: KnownFile, verify_exists=False) -> Path:
+        path = self.dir / known_file.value
+
+        if verify_exists and not path.exists():
+            msg = f"note file {path} does not exist"
+            raise FileNotFoundError(msg)
+
+        return path
 
     @contextmanager
     def lock(self) -> Iterator[None]:
-        """
-        Acquire an exclusive lock for this note if not already locked.
+        """Acquire an exclusive lock for this note if not already locked.
 
         This must be acquired for any write operations within this note.
         """
-
         # For simplicity, we just lock the whole profile for now.
         with self.profile.lock():
             yield
 
     @contextmanager
     def init_storage(self) -> Iterator[Path]:
-        """
-        Prepare storage for this note by clearing existing contents.
+        """Prepare storage for this note by clearing existing contents.
 
         This yields within a locked context for subsequent write operations.
         """
@@ -165,13 +223,11 @@ class Note:
             except Exception:
                 logging.exception(
                     "failure initializing note storage for %s/%s",
-                    self.profile_id,
+                    self.profile.id,
                     self.note_id,
                 )
-                try:
+                with suppress(Exception):
                     shutil.rmtree(self.dir)
-                except Exception:
-                    pass
                 raise
 
     def meta_path(self) -> Path:
@@ -191,16 +247,20 @@ class Note:
             write_json(self.meta_path(), meta)
 
             # Update profile-level database with stub information
-            upsert_note(
-                self.profile.notes_db_path,
-                self.note_id,
-                created_at=datetime.fromisoformat(meta["createdAt"]) if "createdAt" in meta else datetime.now(timezone.utc),
-                title=meta.get("title", None),
-            )
+            with self.profile.write_to_db() as conn:
+                conn.upsert_note(
+                    self.note_id,
+                    (
+                        datetime.fromisoformat(meta["createdAt"])
+                        if "createdAt" in meta
+                        else datetime.now(UTC)
+                    ),
+                    meta.get("title", None),
+                )
 
         return meta
 
-    def update_job(self, job: Job):
+    def update_job(self, job: Job) -> None:
         with self.lock():
             existing = self.get_meta().get("jobs", {})
             existing[job.cmd] = job.to_json_dict()

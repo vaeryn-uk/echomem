@@ -1,66 +1,114 @@
 from __future__ import annotations
 
+import uuid
+from contextlib import contextmanager
 import datetime
-import json
 import logging
 import sqlite3
-from contextlib import contextmanager
-from pathlib import Path
-from typing import Dict, List, Optional, Any, Iterator
+from typing import TYPE_CHECKING, Any
 
-NOTES_SCHEMA = """
+from server.daemon.thought_extraction import ThoughtModel, ThoughtList
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+    from pathlib import Path
+
+PROFILE_SCHEMA = """
 CREATE TABLE IF NOT EXISTS notes (
     id TEXT PRIMARY KEY,
     created_at TEXT NOT NULL,
     title TEXT NULL
-)
+);
+    
+CREATE TABLE IF NOT EXISTS thoughts (
+    id TEXT PRIMARY KEY,
+    created_at TEXT NOT NULL,
+    note_id TEXT NOT NULL,
+    thought TEXT NOT NULL,
+    is_todo INTEGER NOT NULL DEFAULT 0,
+    due_date TEXT NULL,
+    completed_at TEXT NULL,
+    tags TEXT NOT NULL,
+    FOREIGN KEY (note_id) REFERENCES notes(id) ON DELETE CASCADE
+);
 """
+
 
 def _str_to_datetime(s: str) -> datetime.datetime:
     """Convert a string to a datetime object."""
     return datetime.datetime.fromisoformat(s)
 
+
 def _datetime_to_str(dt: datetime.datetime) -> str:
     """Convert a datetime object to a string."""
     return dt.isoformat()
 
-@contextmanager
-def connect(db_path: Path) -> Iterator[sqlite3.Connection]:
-    conn = sqlite3.connect(db_path, timeout=10.0)
-    try:
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA journal_mode=WAL;")
-        conn.execute("PRAGMA synchronous=NORMAL;")
-        conn.execute("PRAGMA busy_timeout=10000;")
-        conn.executescript(NOTES_SCHEMA)
-        yield conn
-        conn.commit()
-    finally:
-        conn.close()
+class ReadDbHandle:
+    """
+    A handle to read to from profile database. Do not use directly; get via Profile.read_db().
+    """
+    def __init__(self, db_path: Path) -> None:
+        self.conn = sqlite3.connect(db_path, timeout=10.0)
 
+        self.conn.row_factory = sqlite3.Row
+        self.conn.execute("PRAGMA journal_mode=WAL;")
+        self.conn.execute("PRAGMA synchronous=NORMAL;")
+        self.conn.execute("PRAGMA busy_timeout=10000;")
+        self.conn.executescript(PROFILE_SCHEMA)
 
-def upsert_note(db_path: Path, note_id: str, created_at: datetime.datetime, title: Optional[str]) -> None:
-    """Insert or replace a note stub in the database."""
+    def list_notes(self, limit: int, offset: int) -> list[dict[str, Any]]:
+        """Retrieve note stubs ordered by insertion sequence."""
+        cur = self.conn.execute(
+            "SELECT id, created_at, title FROM notes ORDER BY created_at DESC LIMIT ? OFFSET ?",
+            (limit, offset),
+        )
+        return [
+            {
+                **row,
+                "created_at": _str_to_datetime(row["created_at"]),
+            }
+            for row in cur.fetchall()
+        ]
 
-    with connect(db_path) as conn:
+    def close(self):
+        self.conn.close()
+
+class WriteDbHandle(ReadDbHandle):
+    """
+    A handle to write to a profile database. Do not use directly; get via Profile.write_db().
+    """
+    def upsert_note(
+        self, note_id: str, created_at: datetime.datetime, title: str | None
+    ) -> None:
+        """Insert or replace a note stub in the database."""
         logging.debug(f"upsert_note({note_id}, {created_at}, {title})")
-        conn.execute(
+        self.conn.execute(
             "INSERT OR REPLACE INTO notes (id, created_at, title) VALUES (?, ?, ?)",
             (note_id, _datetime_to_str(created_at), title),
         )
 
 
-def list_notes(
-    db_path: Path, limit: int, offset: int
-) -> List[Dict[str, Any]]:
-    """Retrieve note stubs ordered by insertion sequence."""
-    with connect(db_path) as conn:
-        cur = conn.execute(
-            "SELECT id, created_at, title FROM notes ORDER BY created_at DESC LIMIT ? OFFSET ?",
-            (limit, offset),
-        )
-        return [{
-            **row,
-            **{"created_at": _str_to_datetime(row["created_at"])},
-        } for row in cur.fetchall()]
+    def upsert_thoughts(self, thought_list : ThoughtList, note_id: str):
+        self.conn.execute("DELETE FROM thoughts WHERE note_id = ?", (note_id,))
 
+        for thought in thought_list.thoughts:
+            self.conn.execute(
+                """
+                INSERT INTO thoughts(id, created_at, note_id, thought, is_todo, due_date, completed_at, tags) 
+                VALUES(?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    uuid.uuid4().hex,
+                    _datetime_to_str(datetime.datetime.now(datetime.UTC)),
+                    note_id,
+                    thought.thought,
+                    thought.todo,
+                    _datetime_to_str(thought.dueDate) if thought.dueDate else None,
+                    None,
+                    "".join([f"|{tag}|" for tag in thought.tags]) if thought.tags else "",
+                )
+            )
+
+    def close(self):
+        self.conn.commit()
+        super().close()

@@ -15,7 +15,8 @@ from server.config import (
 
 def transcribe(audio_file: Path) -> str:
     if not audio_file.exists():
-        raise FileNotFoundError(f"Audio file not found: {audio_file}")
+        msg = f"Audio file not found: {audio_file}"
+        raise FileNotFoundError(msg)
 
     # Load model with config
     model = WhisperModel(

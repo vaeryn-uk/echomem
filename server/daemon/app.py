@@ -9,16 +9,22 @@ import queue
 import socket
 import threading
 import time
-from typing import Optional
 
-from server.storage.storage import Note, Profile
+from server.config import (
+    DAEMON_HOST,
+    DAEMON_PORT,
+    THOUGHT_EXTRACTION_LLM_MODEL,
+    THOUGHT_EXTRACTION_LLM_URL,
+)
+from server.llm import ModelOptions
+from server.logging import init_logging
+from server.storage.storage import KnownFile, Note, Profile
 
-from ..config import DAEMON_HOST, DAEMON_PORT
-from ..logging import init_logging
 from .job import Job, JobCmd
+from .thought_extraction import extract_thoughts
 from .transcribe import transcribe
 
-_jobs: "queue.Queue[Job]" = queue.Queue()
+_jobs: queue.Queue[Job] = queue.Queue()
 _running = threading.Event()
 
 
@@ -32,7 +38,7 @@ def _receiver() -> None:
         while _running.is_set():
             try:
                 conn, _ = srv.accept()
-            except socket.timeout:
+            except TimeoutError:
                 continue
             with conn:
                 data = b""
@@ -56,10 +62,7 @@ def _receiver() -> None:
 
 
 def _do_transcribe(note: Note) -> None:
-    audio_path = note.dir / "data.mp4"
-
-    if not audio_path.exists():
-        raise FileNotFoundError(f"data.mp4 not found in {note.dir}")
+    audio_path = note.file_path(KnownFile.AUDIO, verify_exists=True)
 
     transcription = transcribe(audio_path)
 
@@ -67,14 +70,27 @@ def _do_transcribe(note: Note) -> None:
         note.update_meta(
             {
                 "wordCount": len(transcription.split()),
-            }
+            },
         )
-        with (note.dir / "data.txt").open("w", encoding="utf-8") as fh:
+        with note.write_file(KnownFile.TRANSCRIBED_TEXT) as fh:
             fh.write(transcription)
 
 
+def _do_extract_thoughts(note: Note) -> None:
+    with note.get_text() as fh:
+        thought_list = extract_thoughts(
+            fh.read(),
+            ModelOptions(
+                THOUGHT_EXTRACTION_LLM_URL.get(), THOUGHT_EXTRACTION_LLM_MODEL.get()
+            ),
+        )
+
+        with note.profile.write_to_db() as conn:
+            conn.upsert_thoughts(thought_list, note.note_id)
+
+
 def _worker() -> None:
-    processed_count = 0
+    success_count, fail_count = 0, 0
     last_log_time = time.perf_counter()
 
     while _running.is_set():
@@ -87,7 +103,7 @@ def _worker() -> None:
             start = time.perf_counter()
 
             profile = Profile(job.profile, create_if_not_exists=False)
-            note: Optional[Note] = None
+            note: Note | None = None
 
             try:
                 job.start()
@@ -101,6 +117,8 @@ def _worker() -> None:
 
                 if job.cmd == JobCmd.Transcribe:
                     _do_transcribe(note)
+                elif job.cmd == JobCmd.ExtractThoughts:
+                    _do_extract_thoughts(note)
                 else:
                     logging.warning(f"ignoring unknown job cmd `{job.cmd.value}`")
                     continue
@@ -113,19 +131,19 @@ def _worker() -> None:
                 logging.info(
                     f"completed job in {time.perf_counter() - start:.4f}s: {job}"
                 )
+                success_count += 1
             except Exception:
-                job.fail()
+                fail_count += 1
                 logging.exception(
                     f"job processing failed in {time.perf_counter() - start:.4f}s: {job} "
                 )
 
-            processed_count += 1
 
         # Check every loop iteration whether at least 5 seconds have passed
         now = time.perf_counter()
         if now - last_log_time >= 5.0:
-            logging.info(f"{processed_count} jobs processed since last log")
-            processed_count = 0
+            logging.info(f"job count since last log: (success={success_count}, fail={fail_count})")
+            success_count, fail_count = 0, 0
             last_log_time = now
 
 

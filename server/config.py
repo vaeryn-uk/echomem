@@ -1,13 +1,13 @@
 """Configuration system for nomem.
 
 Configuration values can come from the command line, environment variables,
-and an optional ``nomem.yaml`` file in the current working directory. Values
+and an optional ``nomem.config.yaml`` file in the current working directory. Values
 are namespaced using dotted keys (e.g. ``transcription.model``) and resolved
 with the following precedence:
 
 1. Command line arguments (``--transcription.model=small``)
 2. Environment variables prefixed with ``NOMEM_`` (``NOMEM_TRANSCRIPTION_MODEL=small``)
-3. ``nomem.yaml`` file using nested dictionaries
+3. ``nomem.config.yaml`` file using nested dictionaries
 4. Default value supplied when declaring the variable
 
 Each configuration variable is declared as a ``ConfigVar`` at module level and
@@ -15,6 +15,7 @@ can be retrieved with ``ConfigVar.get()``:
 
 ```
 from server.config import TRANSCRIPTION_MODEL
+
 model_name = TRANSCRIPTION_MODEL.get()
 ```
 """
@@ -23,20 +24,22 @@ from __future__ import annotations
 
 import argparse
 from argparse import ArgumentParser
-from collections.abc import Callable
 import logging
 import os
 from pathlib import Path
-from typing import Any, Dict, Generic, Optional, TypeVar
+from typing import TYPE_CHECKING, Any, TypeVar
 
 import yaml
 
-_registry: list["ConfigVar"] = []
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+_registry: list[ConfigVar] = []
 
 T = TypeVar("T")
 
 
-class ConfigVar(Generic[T]):
+class ConfigVar[T]:
     """Represents a single configuration variable.
 
     Parameters
@@ -49,6 +52,7 @@ class ConfigVar(Generic[T]):
         Callable used to cast string values (``int``, ``float``, ``bool``, ...).
     help:
         Description shown in ``--help`` output.
+
     """
 
     def __init__(
@@ -59,8 +63,8 @@ class ConfigVar(Generic[T]):
         type: type = str,
         help: str | None = None,
         choices: list[T] | None = None,
-        process_fn: Callable[[Any], T] = None,
-    ):
+        process_fn: Callable[[Any], T] | None = None,
+    ) -> None:
         self.name = name
         self.default = default
         self.type = type
@@ -70,11 +74,11 @@ class ConfigVar(Generic[T]):
         _registry.append(self)
 
     @property
-    def env_name(self) -> Optional[str]:
+    def env_name(self) -> str | None:
         return f"NOMEM_{self.name.upper().replace('.', '_')}"
 
     @property
-    def cli_arg_name(self) -> Optional[str]:
+    def cli_arg_name(self) -> str | None:
         return self.name
 
     def get(self) -> T:
@@ -89,18 +93,18 @@ class ConfigVar(Generic[T]):
 class _Manager:
     def __init__(self) -> None:
         self._loaded = False
-        self._values: Dict[str, Any] = {}
+        self._values: dict[str, Any] = {}
 
     # ---- loading helpers -------------------------------------------------
-    def _load_yaml(self) -> Dict[str, Any]:
-        path = Path("nomem.yaml")
+    def _load_yaml(self) -> dict[str, Any]:
+        path = Path("nomem.config.yaml")
         if path.is_file():
             with path.open("r", encoding="utf-8") as fh:
                 return yaml.safe_load(fh) or {}
         return {}
 
     @staticmethod
-    def _lookup(data: Dict[str, Any], dotted: str) -> Optional[Any]:
+    def _lookup(data: dict[str, Any], dotted: str) -> Any | None:
         cur: Any = data
         for part in dotted.split("."):
             if not isinstance(cur, dict) or part not in cur:
@@ -324,4 +328,16 @@ SERVER_MDNS_HOST = ConfigVar[str](
     "server.mdns_host",
     default="nomem",
     help="Hostname to advertise via mDNS (without .local). If unset, mDNS is disabled.",
+)
+
+THOUGHT_EXTRACTION_LLM_URL = ConfigVar[str](
+    "thought_extraction.llm_url",
+    default="http://localhost:11434/v1",
+    help="URL to the LLM used for thought extraction.",
+)
+
+THOUGHT_EXTRACTION_LLM_MODEL = ConfigVar[str](
+    "thought_extraction.llm_model",
+    default="qwen3",
+    help="Model name for thought extraction.",
 )
