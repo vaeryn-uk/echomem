@@ -132,6 +132,9 @@ def _worker() -> None:
                     f"completed job in {time.perf_counter() - start:.4f}s: {job}"
                 )
                 success_count += 1
+
+                for sub in job.subsequent_jobs():
+                    _jobs.put(sub)
             except Exception:
                 fail_count += 1
                 logging.exception(

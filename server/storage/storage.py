@@ -141,6 +141,8 @@ class KnownFile(str, Enum):
     RAW_TEXT = "raw.txt"
     TRANSCRIBED_TEXT = "transcribed.txt"
 
+BINARY_FILES = [KnownFile.AUDIO]
+
 
 class Note:
     """Abstraction over a note's on-disk representation.
@@ -177,9 +179,16 @@ class Note:
 
     @contextmanager
     def write_file(self, known_file: KnownFile) -> Iterator[IO[str]]:
+        if known_file in BINARY_FILES:
+            mode = "wb"
+            encoding = None
+        else:
+            mode = "w"
+            encoding = "utf-8"
+
         with (
             self.lock(),
-            (self.dir / known_file.value).open("w", encoding="utf-8") as fh,
+            (self.dir / str(known_file.value)).open(mode, encoding=encoding) as fh,
         ):
             yield fh
 
