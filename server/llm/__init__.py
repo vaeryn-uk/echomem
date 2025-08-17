@@ -7,12 +7,14 @@ import time
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 import os
-from typing import Any
+from typing import Any, TypeVar, Type
 
 import json
 from typing import Callable, Dict, Iterator, List, Optional
 
-from openai import OpenAI
+from openai import OpenAI, NOT_GIVEN, NotGiven
+from openai.lib import ResponseFormatT
+from pydantic.v1 import BaseModel
 
 
 @dataclass
@@ -36,7 +38,14 @@ class ToolSpec:
         self.input_schema = input_schema
         self.func = func
 
-def request(content : str, options : ModelOptions, instruction: str = None ) -> str:
+T = TypeVar("T", bound=BaseModel)
+
+def request(
+        content : str,
+        options : ModelOptions,
+        instruction: str = None,
+        response_format: type[ResponseFormatT] | NotGiven = NOT_GIVEN
+) -> ResponseFormatT | str:
     start = time.time()
 
     client = _create_client(options)
@@ -65,11 +74,20 @@ def request(content : str, options : ModelOptions, instruction: str = None ) -> 
     messages.append({"role": "user", "content": content})
 
     while True:
-        resp = client.chat.completions.create(
-            model=options.model,
-            messages=messages,
-            tools=tool_decls or None,
-        )
+        if response_format is NOT_GIVEN:
+            resp = client.chat.completions.create(
+                model=options.model,
+                messages=messages,
+                tools=tool_decls or [],
+            )
+        else:
+            resp = client.chat.completions.parse(
+                model=options.model,
+                messages=messages,
+                tools=tool_decls or [],
+                response_format=response_format,
+            )
+
         msg = resp.choices[0].message
 
         # If the model requested tools, run them
@@ -99,8 +117,10 @@ def request(content : str, options : ModelOptions, instruction: str = None ) -> 
         if not msg.content:
             raise RuntimeError("no content in response from LLM")
 
-        # No tool calls → final answer
-        return msg.content
+        if response_format is not NOT_GIVEN:
+            return response_format.model_validate(json.loads(msg.content))
 
+        # No tool calls → final answer
+        return str(msg.content)
 
 __all__ = ["ModelOptions", "request"]

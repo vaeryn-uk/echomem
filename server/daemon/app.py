@@ -11,9 +11,12 @@ import threading
 import time
 from typing import Optional
 
-from server.storage.storage import Note, Profile
+from server.storage.storage import Note, Profile, KnownFile
+from .thought_extraction import extract_thoughts
+from .. import llm
 
-from ..config import DAEMON_HOST, DAEMON_PORT
+from ..config import DAEMON_HOST, DAEMON_PORT, THOUGHT_EXTRACTION_LLM_URL, THOUGHT_EXTRACTION_LLM_MODEL
+from ..llm import ModelOptions
 from ..logging import init_logging
 from .job import Job, JobCmd
 from .transcribe import transcribe
@@ -56,10 +59,7 @@ def _receiver() -> None:
 
 
 def _do_transcribe(note: Note) -> None:
-    audio_path = note.dir / "data.mp4"
-
-    if not audio_path.exists():
-        raise FileNotFoundError(f"data.mp4 not found in {note.dir}")
+    audio_path = note.file_path(KnownFile.AUDIO, verify_exists=True)
 
     transcription = transcribe(audio_path)
 
@@ -69,8 +69,15 @@ def _do_transcribe(note: Note) -> None:
                 "wordCount": len(transcription.split()),
             }
         )
-        with (note.dir / "data.txt").open("w", encoding="utf-8") as fh:
+        with note.write_file(KnownFile.TRANSCRIBED_TEXT) as fh:
             fh.write(transcription)
+
+def _do_extract_thoughts(note: Note) -> None:
+    with note.get_text() as fh:
+        extract_thoughts(
+            fh.read(),
+            ModelOptions(THOUGHT_EXTRACTION_LLM_URL.get(), THOUGHT_EXTRACTION_LLM_MODEL)
+        )
 
 
 def _worker() -> None:

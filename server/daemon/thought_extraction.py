@@ -1,0 +1,42 @@
+import datetime
+import json
+from typing import Optional, List
+
+from click import prompt
+from pydantic import BaseModel
+
+from server import llm
+from server.llm import ModelOptions
+
+_PROMPT = """
+The user will provide you a note containing ideas, reminders or something else
+they'd like to remember. You must organize the note into a list of thoughts. Respond in JSON
+format with the following fields:
+
+* thought - a succinct & accurate description of the thought
+* todo - true if this is some action that the user should take in the future
+* dueDate - if the todo has a concrete date that is needs to be done by
+* tags - a way to group thoughts together. These are themes that carry across multiple thoughts. It's likely
+  that a single note will likely share common tags, such as "work" or "orion-project", but not exclusively.
+  These will be used for the user to search thoughts in the future. Tags are lower-case with hyphens.
+
+For date calculation, consider that the current date is {date}
+"""
+
+class ThoughtModel(BaseModel):
+    thought: str
+    todo: bool
+    dueDate: Optional[datetime.datetime]
+    tags: List[str]
+
+class ThoughtList(BaseModel):
+    thoughts: List[ThoughtModel]
+
+def extract_thoughts(text, model_options: ModelOptions) -> ThoughtList:
+    prompt = _PROMPT.format(date=datetime.datetime.now().isoformat())
+    resp = llm.request(text, model_options, instruction=prompt, response_format=ThoughtList)
+
+    if not isinstance(resp, ThoughtList):
+        raise RuntimeError(f"Invalid LLM response: expected ThoughtList, got {type(resp)}")
+
+    return resp

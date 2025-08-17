@@ -325,3 +325,15 @@ SERVER_MDNS_HOST = ConfigVar[str](
     default="nomem",
     help="Hostname to advertise via mDNS (without .local). If unset, mDNS is disabled.",
 )
+
+THOUGHT_EXTRACTION_LLM_URL = ConfigVar[str](
+    "thought_extraction.llm_url",
+    default="http://localhost:8000/v1/chat/completions",
+    help="URL to the LLM used for thought extraction.",
+)
+
+THOUGHT_EXTRACTION_LLM_MODEL = ConfigVar[str](
+    "thought_extraction.llm_model",
+    default="gpt-3.5-turbo",
+    help="Model size or path (e.g., tiny, base, small, medium, large-v3).",
+)

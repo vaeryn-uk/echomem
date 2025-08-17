@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import os
 from datetime import datetime, timezone
 import logging
 import shutil
+from enum import Enum
 
 import portalocker
 
@@ -16,7 +18,7 @@ import json
 from pathlib import Path
 import random
 import string
-from typing import IO, Iterator, Optional
+from typing import IO, Iterator, Optional, TextIO
 
 from server.config import PROFILES_DIRECTORY
 from . import db
@@ -111,6 +113,11 @@ class Profile:
     def list_notes(self, limit: int = 100, offset: int = 0):
         return db.list_notes(self.notes_db_path, limit, offset)
 
+class KnownFile(str, Enum):
+    AUDIO = "raw.mp4"
+    RAW_TEXT = "raw.txt"
+    TRANSCRIBED_TEXT = "transcribed.txt"
+
 
 class Note:
     """
@@ -133,6 +140,33 @@ class Note:
                 raise FileNotFoundError(f"note {note_id} does not exist")
 
         self._lock_fh: Optional[IO[str]] = None
+
+    @contextmanager
+    def get_text(self) -> Iterator[TextIO[str]]:
+        if self.file_exists(KnownFile.TRANSCRIBED_TEXT):
+            with self.file_path(KnownFile.TRANSCRIBED_TEXT).open("r", encoding="utf-8") as fh:
+                yield fh
+        elif self.file_exists(KnownFile.RAW_TEXT):
+            with self.file_path(KnownFile.RAW_TEXT).open("r", encoding="utf-8") as fh:
+                yield fh
+
+    @contextmanager
+    def write_file(self, known_file: KnownFile) -> Iterator[IO[str]]:
+        with self.lock():
+            with (self.dir / known_file.value).open("wb", encoding="utf-8") as fh:
+                yield fh
+
+    def file_exists(self, known_file: KnownFile) -> bool:
+        return self.file_path(known_file).exists()
+
+    def file_path(self, known_file: KnownFile, verify_exists = False) -> Path:
+        path = self.dir / known_file.value
+
+        if verify_exists and not path.exists():
+            raise FileNotFoundError(f"note file {path} does not exist")
+
+        return path
+
 
     @contextmanager
     def lock(self) -> Iterator[None]:

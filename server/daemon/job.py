@@ -110,4 +110,4 @@ class Job:
 
 class JobCmd(str, Enum):
     Transcribe = "transcribe"
-    Summarize = "summarize"
+    ExtractThoughts = "extract-thoughts"

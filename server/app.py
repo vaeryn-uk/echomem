@@ -18,7 +18,7 @@ from fastapi.security import HTTPBasic, HTTPBasicCredentials
 
 from server.network import MDNSService
 from server.storage.storage import (
-    Profile,
+    Profile, KnownFile,
 )
 
 from .config import (
@@ -191,16 +191,16 @@ async def create_note(
             meta["size"] = len(text_data.encode("utf-8"))
             meta["wordCount"] = len(text_data.split())
 
-            (n_dir / "data.txt").write_text(text_data, encoding="utf-8")
+            with note.write_file(KnownFile.RAW_TEXT) as f:
+                f.write(text_data)
 
         elif content_type == "audio/mp4":
             # Read the body as binary — this works for chunked transfer as well
-            audio_path = n_dir / "data.mp4"
-            with audio_path.open("wb") as f:
+            with note.write_file(KnownFile.AUDIO) as f:
                 async for chunk in request.stream():
                     f.write(chunk)
 
-            size = audio_path.stat().st_size
+            size = note.file_path(KnownFile.AUDIO).stat().st_size
 
             meta["size"] = size
             meta["contentType"] = "audio/mp4"
@@ -234,13 +234,8 @@ def get_note(profile_id: str, note_id: str) -> Dict[str, object]:
             if "note" in job:
                 del job["note"]
 
-    data_txt = note.dir / "data.txt"
-    data = (
-        data_txt.read_text(encoding="utf-8")
-        if data_txt.exists()
-        else meta.get("text", "")
-    )
-    return {"meta": meta, "data": data}
+    with note.get_text() as fh:
+        return {"meta": meta, "data": fh.read()}
 
 
 def main() -> None:
