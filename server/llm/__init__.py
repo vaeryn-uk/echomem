@@ -2,17 +2,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field
+import json
 import logging
 import time
-from collections.abc import Iterable, Iterator
-from dataclasses import dataclass, field
-import os
-from typing import Any, TypeVar, Type
+from typing import TypeVar
 
-import json
-from typing import Callable, Dict, Iterator, List, Optional
-
-from openai import OpenAI, NOT_GIVEN, NotGiven
+from openai import NOT_GIVEN, NotGiven, OpenAI
 from openai.lib import ResponseFormatT
 from pydantic.v1 import BaseModel
 
@@ -28,23 +25,24 @@ class ModelOptions:
 
 
 def _create_client(opts: ModelOptions) -> OpenAI:
-    return OpenAI(
-        api_key=opts.api_key, base_url=opts.base_url
-    )
+    return OpenAI(api_key=opts.api_key, base_url=opts.base_url)
+
 
 class ToolSpec:
-    def __init__(self, name: str, input_schema: dict, func: Callable):
+    def __init__(self, name: str, input_schema: dict, func: Callable) -> None:
         self.name = name
         self.input_schema = input_schema
         self.func = func
 
+
 T = TypeVar("T", bound=BaseModel)
 
+
 def request(
-        content : str,
-        options : ModelOptions,
-        instruction: str = None,
-        response_format: type[ResponseFormatT] | NotGiven = NOT_GIVEN
+    content: str,
+    options: ModelOptions,
+    instruction: str | None = None,
+    response_format: type[ResponseFormatT] | NotGiven = NOT_GIVEN,
 ) -> ResponseFormatT | str:
     start = time.time()
 
@@ -54,16 +52,18 @@ def request(
 
     # Build tool specs for the API
     tool_decls = []
-    registry: Dict[str, Callable] = {}
+    registry: dict[str, Callable] = {}
     for t in options.tools or []:
-        tool_decls.append({
-            "type": "function",
-            "function": {
-                "name": t.name,
-                "description": getattr(t, "description", ""),
-                "parameters": t.input_schema,
+        tool_decls.append(
+            {
+                "type": "function",
+                "function": {
+                    "name": t.name,
+                    "description": getattr(t, "description", ""),
+                    "parameters": t.input_schema,
+                },
             },
-        })
+        )
         registry[t.name] = t.func
 
     messages = []
@@ -102,11 +102,13 @@ def request(
                 except Exception as e:
                     output = {"error": str(e)}
 
-                messages.append({
-                    "role": "tool",
-                    "tool_call_id": call.id,
-                    "content": json.dumps(output),
-                })
+                messages.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": call.id,
+                        "content": json.dumps(output),
+                    },
+                )
 
             # also keep the assistant's tool_call message in history
             messages.append(msg)
@@ -115,12 +117,14 @@ def request(
         logging.info("llm request completed in %.2f seconds", time.time() - start)
 
         if not msg.content:
-            raise RuntimeError("no content in response from LLM")
+            msg = "no content in response from LLM"
+            raise RuntimeError(msg)
 
         if response_format is not NOT_GIVEN:
             return response_format.model_validate(json.loads(msg.content))
 
         # No tool calls → final answer
         return str(msg.content)
+
 
 __all__ = ["ModelOptions", "request"]

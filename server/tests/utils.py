@@ -1,5 +1,5 @@
+from collections.abc import Iterable
 import os
-from typing import Iterable
 
 import pytest
 import requests
@@ -27,13 +27,14 @@ def _ollama_available() -> bool:
 
 
 def require_local_ollama(func):
-    """
-    Decorator to skip a test if Ollama is not available locally.
-    """
+    """Decorator to skip a test if Ollama is not available locally."""
     return pytest.mark.skipif(
         not _ollama_available(),
         reason=f"Ollama not available. Run `ollama pull {TEST_MODEL}` and `ollama serve`",
     )(func)
 
-def local_ollama_model_options(tools: Iterable[ToolSpec] = None) -> ModelOptions:
-    return ModelOptions(base_url=OLLAMA_URL, model=TEST_MODEL, tools=tools if tools else [])
+
+def local_ollama_model_options(tools: Iterable[ToolSpec] | None = None) -> ModelOptions:
+    return ModelOptions(
+        base_url=OLLAMA_URL, model=TEST_MODEL, tools=tools if tools else []
+    )

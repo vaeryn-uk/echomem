@@ -1,20 +1,18 @@
-import os
-import pytest
-import requests
-
-from server.llm import ModelOptions, request, ToolSpec
+from server.llm import ToolSpec, request
 from server.tests import utils
 
 
 @utils.require_local_ollama
-def test_basic_chat_with_ollama():
-    out = request("Say 'hello world' in one short sentence.", utils.local_ollama_model_options())
+def test_basic_chat_with_ollama() -> None:
+    out = request(
+        "Say 'hello world' in one short sentence.", utils.local_ollama_model_options()
+    )
     assert isinstance(out, str)
     assert "hello" in out.lower()
 
 
 @utils.require_local_ollama
-def test_tool_call_with_ollama():
+def test_tool_call_with_ollama() -> None:
     # Define a simple tool
     def add(x: int, y: int) -> int:
         return x + y

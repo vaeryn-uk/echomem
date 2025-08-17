@@ -9,19 +9,22 @@ import queue
 import socket
 import threading
 import time
-from typing import Optional
 
-from server.storage.storage import Note, Profile, KnownFile
-from .thought_extraction import extract_thoughts
-from .. import llm
+from server.config import (
+    DAEMON_HOST,
+    DAEMON_PORT,
+    THOUGHT_EXTRACTION_LLM_MODEL,
+    THOUGHT_EXTRACTION_LLM_URL,
+)
+from server.llm import ModelOptions
+from server.logging import init_logging
+from server.storage.storage import KnownFile, Note, Profile
 
-from ..config import DAEMON_HOST, DAEMON_PORT, THOUGHT_EXTRACTION_LLM_URL, THOUGHT_EXTRACTION_LLM_MODEL
-from ..llm import ModelOptions
-from ..logging import init_logging
 from .job import Job, JobCmd
+from .thought_extraction import extract_thoughts
 from .transcribe import transcribe
 
-_jobs: "queue.Queue[Job]" = queue.Queue()
+_jobs: queue.Queue[Job] = queue.Queue()
 _running = threading.Event()
 
 
@@ -35,7 +38,7 @@ def _receiver() -> None:
         while _running.is_set():
             try:
                 conn, _ = srv.accept()
-            except socket.timeout:
+            except TimeoutError:
                 continue
             with conn:
                 data = b""
@@ -67,16 +70,19 @@ def _do_transcribe(note: Note) -> None:
         note.update_meta(
             {
                 "wordCount": len(transcription.split()),
-            }
+            },
         )
         with note.write_file(KnownFile.TRANSCRIBED_TEXT) as fh:
             fh.write(transcription)
+
 
 def _do_extract_thoughts(note: Note) -> None:
     with note.get_text() as fh:
         extract_thoughts(
             fh.read(),
-            ModelOptions(THOUGHT_EXTRACTION_LLM_URL.get(), THOUGHT_EXTRACTION_LLM_MODEL)
+            ModelOptions(
+                THOUGHT_EXTRACTION_LLM_URL.get(), THOUGHT_EXTRACTION_LLM_MODEL
+            ),
         )
 
 
@@ -94,7 +100,7 @@ def _worker() -> None:
             start = time.perf_counter()
 
             profile = Profile(job.profile, create_if_not_exists=False)
-            note: Optional[Note] = None
+            note: Note | None = None
 
             try:
                 job.start()

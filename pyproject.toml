@@ -29,7 +29,7 @@ dev = [
 [tool.poe.tasks]
 fmt.shell = """
 uv run black server
-uv run ruff check --select I,F401 --fix server
+uv run ruff check --fix server
 """
 
 [tool.uv]
@@ -42,10 +42,6 @@ nomem-daemon = "server.daemon.app:main"
 [tool.setuptools.packages.find]
 include = ["server*"]
 
-[tool.black]
-line-length = 88
-target-version = ["py312"]
-
 [tool.ruff]
 line-length = 88
 target-version = "py312"
@@ -53,7 +49,7 @@ target-version = "py312"
 # - E = pycodestyle errors
 # - F = pyflakes
 # - I = isort (import sorting)
-lint.select = ["E", "F", "I"]
+lint.select = ["I", "F401"]
 
 # Ruff auto-fix options (works with `ruff check --fix`)
 fix = true

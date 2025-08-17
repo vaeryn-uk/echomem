@@ -5,7 +5,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 import logging
 import socket
-from typing import Optional
 
 from zeroconf import ServiceInfo, Zeroconf
 
@@ -25,8 +24,8 @@ class MDNSService:
 
     hostname: str
     port: int
-    _zeroconf: Optional[Zeroconf] = None
-    _info: Optional[ServiceInfo] = None
+    _zeroconf: Zeroconf | None = None
+    _info: ServiceInfo | None = None
 
     def start(self) -> None:
         """Start advertising the service via mDNS."""
@@ -36,7 +35,7 @@ class MDNSService:
         try:
             addr = _get_lan_ip()
         except OSError:
-            logging.exception(f"cannot start mdns service: failed to get LAN IP")
+            logging.exception("cannot start mdns service: failed to get LAN IP")
             raise
 
         self._zeroconf = Zeroconf()
@@ -60,7 +59,7 @@ class MDNSService:
         """Stop advertising the service."""
         if self._zeroconf and self._info:
             try:
-                logging.info(f"shutting down mdns service")
+                logging.info("shutting down mdns service")
                 self._zeroconf.unregister_service(self._info)
             finally:
                 self._zeroconf.close()

@@ -5,7 +5,7 @@ from concurrent_log_handler import ConcurrentRotatingFileHandler
 from server.config import LOG_FILE, LOG_LEVEL
 
 
-def init_logging(component: str):
+def init_logging(component: str) -> None:
     log_path = LOG_FILE.get()
 
     # Make sure the directory exists

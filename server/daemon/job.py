@@ -1,7 +1,7 @@
 import dataclasses
 import datetime
 from enum import Enum
-from typing import Any, Optional
+from typing import Any
 
 
 class JobState(str, Enum):
@@ -18,13 +18,15 @@ class Job:
     cmd: "JobCmd"
     queued_at: datetime
     profile: str
-    note: Optional[str] = None
-    started_at: Optional[datetime] = None
-    completed_at: Optional[datetime] = None
-    args: Optional[dict] = None
+    note: str | None = None
+    started_at: datetime | None = None
+    completed_at: datetime | None = None
+    args: dict | None = None
 
     @staticmethod
-    def new(cmd: "JobCmd", profile_id: str, note_id: str = None, **kwargs) -> "Job":
+    def new(
+        cmd: "JobCmd", profile_id: str, note_id: str | None = None, **kwargs
+    ) -> "Job":
         return Job(
             state=JobState.PENDING,
             cmd=cmd,
@@ -56,27 +58,26 @@ class Job:
             obj.note = data["note"]
 
         if not obj.state or obj.queued_at is None or obj.profile is None:
-            raise ValueError(
-                f"cannot create job from with invalid json data: {str(data)}"
-            )
+            msg = f"cannot create job from with invalid json data: {data!s}"
+            raise ValueError(msg)
 
         return obj
 
     def get_arg(self, arg: str) -> Any:
         return self.args[arg] if self.args is not None and arg in self.args else None
 
-    def start(self):
+    def start(self) -> None:
         self.started_at = datetime.datetime.now()
         self.state = JobState.IN_PROGRESS
 
-    def done(self):
+    def done(self) -> None:
         self.completed_at = datetime.datetime.now()
         self.state = JobState.DONE
 
-    def fail(self):
+    def fail(self) -> None:
         self.state = JobState.FAILED
 
-    def __str__(self):
+    def __str__(self) -> str:
         parts = [
             f"{self.cmd.value} ({self.state.value})",
             f"profile={self.profile}",

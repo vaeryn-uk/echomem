@@ -1,8 +1,5 @@
 import datetime
-import json
-from typing import Optional, List
 
-from click import prompt
 from pydantic import BaseModel
 
 from server import llm
@@ -23,20 +20,26 @@ format with the following fields:
 For date calculation, consider that the current date is {date}
 """
 
+
 class ThoughtModel(BaseModel):
     thought: str
     todo: bool
-    dueDate: Optional[datetime.datetime]
-    tags: List[str]
+    dueDate: datetime.datetime | None
+    tags: list[str]
+
 
 class ThoughtList(BaseModel):
-    thoughts: List[ThoughtModel]
+    thoughts: list[ThoughtModel]
+
 
 def extract_thoughts(text, model_options: ModelOptions) -> ThoughtList:
     prompt = _PROMPT.format(date=datetime.datetime.now().isoformat())
-    resp = llm.request(text, model_options, instruction=prompt, response_format=ThoughtList)
+    resp = llm.request(
+        text, model_options, instruction=prompt, response_format=ThoughtList
+    )
 
     if not isinstance(resp, ThoughtList):
-        raise RuntimeError(f"Invalid LLM response: expected ThoughtList, got {type(resp)}")
+        msg = f"Invalid LLM response: expected ThoughtList, got {type(resp)}"
+        raise RuntimeError(msg)
 
     return resp
