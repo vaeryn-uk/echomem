@@ -55,3 +55,11 @@ def test_audio_note_end_to_end(nomem_server, sample_audio, test_timeout):
     list_resp.raise_for_status()
     notes = list_resp.json().get("notes", [])
     assert any(n["id"] == note_id for n in notes)
+
+    # ensure at least one thought exists for the profile now
+    thoughts_resp = requests.get(
+        f"{base_url}/profiles/{profile_id}/thoughts", auth=auth
+    )
+    thoughts_resp.raise_for_status()
+    thoughts = thoughts_resp.json().get("thoughts", [])
+    assert len(thoughts) > 2, "not enough thoughts were extracted"

@@ -12,7 +12,7 @@ import socket
 import subprocess
 from subprocess import Popen
 import time
-from typing import Any
+from typing import Any, Optional
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Path, Query
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
@@ -187,7 +187,7 @@ def list_thoughts(
     profile_id: str,
     limit: int = 100,
     offset: int = 0,
-    todos: bool = False,
+    todos: Optional[bool] = Query(default=None),
     due_before: datetime | None = None,
     tags: list[str] | None = Query(default=None),
     order: str = "createdDate",

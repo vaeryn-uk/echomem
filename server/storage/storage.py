@@ -15,7 +15,7 @@ from contextlib import contextmanager, suppress
 import json
 import random
 import string
-from typing import IO, TYPE_CHECKING, TextIO
+from typing import IO, TYPE_CHECKING, TextIO, Optional
 
 from server.config import PROFILES_DIRECTORY
 
@@ -140,7 +140,7 @@ class Profile:
         limit: int = 100,
         offset: int = 0,
         *,
-        todos: bool = False,
+        todos: Optional[bool] = None,
         due_before: datetime | None = None,
         tags: list[str] | None = None,
         order: str = "createdDate",

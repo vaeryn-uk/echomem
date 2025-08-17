@@ -5,7 +5,7 @@ from contextlib import contextmanager
 import datetime
 import logging
 import sqlite3
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Optional
 
 from server.daemon.thought_extraction import ThoughtModel, ThoughtList
 
@@ -75,7 +75,7 @@ class ReadDbHandle:
         limit: int,
         offset: int,
         *,
-        todos: bool = False,
+        todos: Optional[bool] = None,
         due_before: datetime.datetime | None = None,
         tags: list[str] | None = None,
         order: str = "createdDate",
@@ -89,8 +89,8 @@ class ReadDbHandle:
         where: list[str] = []
         params: list[Any] = []
 
-        if todos:
-            where.append("is_todo = 1")
+        if todos is not None:
+            where.append("is_todo = 1" if todos else "is_todo = 0")
 
         if due_before is not None:
             where.append("due_date IS NOT NULL AND due_date < ?")
