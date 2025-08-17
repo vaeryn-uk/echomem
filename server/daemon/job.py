@@ -19,8 +19,8 @@ class Job:
     queued_at: datetime
     profile: str
     note: str | None = None
-    started_at: datetime | None = None
-    completed_at: datetime | None = None
+    started_at: datetime.datetime | None = None
+    completed_at: datetime.datetime | None = None
     args: dict | None = None
 
     @staticmethod

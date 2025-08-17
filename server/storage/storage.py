@@ -7,7 +7,7 @@ import shutil
 
 import portalocker
 
-from .db import upsert_note
+from .db import ReadDbHandle, WriteDbHandle
 
 """Filesystem utilities for storing profiles and notes."""
 
@@ -111,11 +111,29 @@ class Profile:
         return read_json(path)
 
     @property
-    def notes_db_path(self) -> Path:
-        return self.dir / "notes.db"
+    def db_path(self) -> Path:
+        return self.dir / "profile.sqlite"
+
+    @contextmanager
+    def read_from_db(self) -> Iterator[db.ReadDbHandle]:
+        handle = ReadDbHandle(self.db_path)
+        try:
+            yield handle
+        finally:
+            handle.close()
+
+    @contextmanager
+    def write_to_db(self) -> Iterator[WriteDbHandle]:
+        with self.lock():
+            handle = WriteDbHandle(self.db_path)
+            try:
+                yield handle
+            finally:
+                handle.close()
 
     def list_notes(self, limit: int = 100, offset: int = 0):
-        return db.list_notes(self.notes_db_path, limit, offset)
+        with self.read_from_db() as dbh:
+            return dbh.list_notes(limit, offset)
 
 
 class KnownFile(str, Enum):
@@ -161,7 +179,7 @@ class Note:
     def write_file(self, known_file: KnownFile) -> Iterator[IO[str]]:
         with (
             self.lock(),
-            (self.dir / known_file.value).open("wb", encoding="utf-8") as fh,
+            (self.dir / known_file.value).open("w", encoding="utf-8") as fh,
         ):
             yield fh
 
@@ -205,7 +223,7 @@ class Note:
             except Exception:
                 logging.exception(
                     "failure initializing note storage for %s/%s",
-                    self.profile_id,
+                    self.profile.id,
                     self.note_id,
                 )
                 with suppress(Exception):
@@ -229,16 +247,16 @@ class Note:
             write_json(self.meta_path(), meta)
 
             # Update profile-level database with stub information
-            upsert_note(
-                self.profile.notes_db_path,
-                self.note_id,
-                created_at=(
-                    datetime.fromisoformat(meta["createdAt"])
-                    if "createdAt" in meta
-                    else datetime.now(UTC)
-                ),
-                title=meta.get("title", None),
-            )
+            with self.profile.write_to_db() as conn:
+                conn.upsert_note(
+                    self.note_id,
+                    (
+                        datetime.fromisoformat(meta["createdAt"])
+                        if "createdAt" in meta
+                        else datetime.now(UTC)
+                    ),
+                    meta.get("title", None),
+                )
 
         return meta
 

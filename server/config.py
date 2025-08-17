@@ -332,12 +332,12 @@ SERVER_MDNS_HOST = ConfigVar[str](
 
 THOUGHT_EXTRACTION_LLM_URL = ConfigVar[str](
     "thought_extraction.llm_url",
-    default="http://localhost:8000/v1/chat/completions",
+    default="http://localhost:11434/v1",
     help="URL to the LLM used for thought extraction.",
 )
 
 THOUGHT_EXTRACTION_LLM_MODEL = ConfigVar[str](
     "thought_extraction.llm_model",
-    default="gpt-3.5-turbo",
-    help="Model size or path (e.g., tiny, base, small, medium, large-v3).",
+    default="qwen3",
+    help="Model name for thought extraction.",
 )

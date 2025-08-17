@@ -78,16 +78,19 @@ def _do_transcribe(note: Note) -> None:
 
 def _do_extract_thoughts(note: Note) -> None:
     with note.get_text() as fh:
-        extract_thoughts(
+        thought_list = extract_thoughts(
             fh.read(),
             ModelOptions(
-                THOUGHT_EXTRACTION_LLM_URL.get(), THOUGHT_EXTRACTION_LLM_MODEL
+                THOUGHT_EXTRACTION_LLM_URL.get(), THOUGHT_EXTRACTION_LLM_MODEL.get()
             ),
         )
 
+        with note.profile.write_to_db() as conn:
+            conn.upsert_thoughts(thought_list, note.note_id)
+
 
 def _worker() -> None:
-    processed_count = 0
+    success_count, fail_count = 0, 0
     last_log_time = time.perf_counter()
 
     while _running.is_set():
@@ -114,6 +117,8 @@ def _worker() -> None:
 
                 if job.cmd == JobCmd.Transcribe:
                     _do_transcribe(note)
+                elif job.cmd == JobCmd.ExtractThoughts:
+                    _do_extract_thoughts(note)
                 else:
                     logging.warning(f"ignoring unknown job cmd `{job.cmd.value}`")
                     continue
@@ -126,19 +131,19 @@ def _worker() -> None:
                 logging.info(
                     f"completed job in {time.perf_counter() - start:.4f}s: {job}"
                 )
+                success_count += 1
             except Exception:
-                job.fail()
+                fail_count += 1
                 logging.exception(
                     f"job processing failed in {time.perf_counter() - start:.4f}s: {job} "
                 )
 
-            processed_count += 1
 
         # Check every loop iteration whether at least 5 seconds have passed
         now = time.perf_counter()
         if now - last_log_time >= 5.0:
-            logging.info(f"{processed_count} jobs processed since last log")
-            processed_count = 0
+            logging.info(f"job count since last log: (success={success_count}, fail={fail_count})")
+            success_count, fail_count = 0, 0
             last_log_time = now
 
 

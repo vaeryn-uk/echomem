@@ -1,21 +1,36 @@
 from __future__ import annotations
 
+import uuid
 from contextlib import contextmanager
 import datetime
 import logging
 import sqlite3
 from typing import TYPE_CHECKING, Any
 
+from server.daemon.thought_extraction import ThoughtModel, ThoughtList
+
 if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
 
-NOTES_SCHEMA = """
+PROFILE_SCHEMA = """
 CREATE TABLE IF NOT EXISTS notes (
     id TEXT PRIMARY KEY,
     created_at TEXT NOT NULL,
     title TEXT NULL
-)
+);
+    
+CREATE TABLE IF NOT EXISTS thoughts (
+    id TEXT PRIMARY KEY,
+    created_at TEXT NOT NULL,
+    note_id TEXT NOT NULL,
+    thought TEXT NOT NULL,
+    is_todo INTEGER NOT NULL DEFAULT 0,
+    due_date TEXT NULL,
+    completed_at TEXT NULL,
+    tags TEXT NOT NULL,
+    FOREIGN KEY (note_id) REFERENCES notes(id) ON DELETE CASCADE
+);
 """
 
 
@@ -28,38 +43,22 @@ def _datetime_to_str(dt: datetime.datetime) -> str:
     """Convert a datetime object to a string."""
     return dt.isoformat()
 
+class ReadDbHandle:
+    """
+    A handle to read to from profile database. Do not use directly; get via Profile.read_db().
+    """
+    def __init__(self, db_path: Path) -> None:
+        self.conn = sqlite3.connect(db_path, timeout=10.0)
 
-@contextmanager
-def connect(db_path: Path) -> Iterator[sqlite3.Connection]:
-    conn = sqlite3.connect(db_path, timeout=10.0)
-    try:
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA journal_mode=WAL;")
-        conn.execute("PRAGMA synchronous=NORMAL;")
-        conn.execute("PRAGMA busy_timeout=10000;")
-        conn.executescript(NOTES_SCHEMA)
-        yield conn
-        conn.commit()
-    finally:
-        conn.close()
+        self.conn.row_factory = sqlite3.Row
+        self.conn.execute("PRAGMA journal_mode=WAL;")
+        self.conn.execute("PRAGMA synchronous=NORMAL;")
+        self.conn.execute("PRAGMA busy_timeout=10000;")
+        self.conn.executescript(PROFILE_SCHEMA)
 
-
-def upsert_note(
-    db_path: Path, note_id: str, created_at: datetime.datetime, title: str | None
-) -> None:
-    """Insert or replace a note stub in the database."""
-    with connect(db_path) as conn:
-        logging.debug(f"upsert_note({note_id}, {created_at}, {title})")
-        conn.execute(
-            "INSERT OR REPLACE INTO notes (id, created_at, title) VALUES (?, ?, ?)",
-            (note_id, _datetime_to_str(created_at), title),
-        )
-
-
-def list_notes(db_path: Path, limit: int, offset: int) -> list[dict[str, Any]]:
-    """Retrieve note stubs ordered by insertion sequence."""
-    with connect(db_path) as conn:
-        cur = conn.execute(
+    def list_notes(self, limit: int, offset: int) -> list[dict[str, Any]]:
+        """Retrieve note stubs ordered by insertion sequence."""
+        cur = self.conn.execute(
             "SELECT id, created_at, title FROM notes ORDER BY created_at DESC LIMIT ? OFFSET ?",
             (limit, offset),
         )
@@ -70,3 +69,46 @@ def list_notes(db_path: Path, limit: int, offset: int) -> list[dict[str, Any]]:
             }
             for row in cur.fetchall()
         ]
+
+    def close(self):
+        self.conn.close()
+
+class WriteDbHandle(ReadDbHandle):
+    """
+    A handle to write to a profile database. Do not use directly; get via Profile.write_db().
+    """
+    def upsert_note(
+        self, note_id: str, created_at: datetime.datetime, title: str | None
+    ) -> None:
+        """Insert or replace a note stub in the database."""
+        logging.debug(f"upsert_note({note_id}, {created_at}, {title})")
+        self.conn.execute(
+            "INSERT OR REPLACE INTO notes (id, created_at, title) VALUES (?, ?, ?)",
+            (note_id, _datetime_to_str(created_at), title),
+        )
+
+
+    def upsert_thoughts(self, thought_list : ThoughtList, note_id: str):
+        self.conn.execute("DELETE FROM thoughts WHERE note_id = ?", (note_id,))
+
+        for thought in thought_list.thoughts:
+            self.conn.execute(
+                """
+                INSERT INTO thoughts(id, created_at, note_id, thought, is_todo, due_date, completed_at, tags) 
+                VALUES(?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    uuid.uuid4().hex,
+                    _datetime_to_str(datetime.datetime.now(datetime.UTC)),
+                    note_id,
+                    thought.thought,
+                    thought.todo,
+                    _datetime_to_str(thought.dueDate) if thought.dueDate else None,
+                    None,
+                    "".join([f"|{tag}|" for tag in thought.tags]) if thought.tags else "",
+                )
+            )
+
+    def close(self):
+        self.conn.commit()
+        super().close()
