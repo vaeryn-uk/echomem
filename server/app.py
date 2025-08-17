@@ -14,7 +14,7 @@ from subprocess import Popen
 import time
 from typing import Any
 
-from fastapi import Depends, FastAPI, HTTPException, Request, Path
+from fastapi import Depends, FastAPI, HTTPException, Request, Path, Query
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 
 from server.network import MDNSService
@@ -180,6 +180,28 @@ def list_notes(profile_id: str, limit: int = 100, offset: int = 0) -> dict[str, 
     profile = Profile(profile_id)
     notes = profile.list_notes(limit=limit, offset=offset)
     return {"notes": notes}
+
+
+@app.get("/profiles/{profile_id}/thoughts", dependencies=[Depends(_auth)])
+def list_thoughts(
+    profile_id: str,
+    limit: int = 100,
+    offset: int = 0,
+    todos: bool = False,
+    due_before: datetime | None = None,
+    tags: list[str] | None = Query(default=None),
+    order: str = "createdDate",
+) -> dict[str, object]:
+    profile = Profile(profile_id)
+    thoughts = profile.list_thoughts(
+        limit=limit,
+        offset=offset,
+        todos=todos,
+        due_before=due_before,
+        tags=tags,
+        order=order,
+    )
+    return {"thoughts": thoughts}
 
 
 @app.get("/profiles/{profile_id}/notes/{note_id}", dependencies=[Depends(_auth)])

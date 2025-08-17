@@ -135,6 +135,26 @@ class Profile:
         with self.read_from_db() as dbh:
             return dbh.list_notes(limit, offset)
 
+    def list_thoughts(
+        self,
+        limit: int = 100,
+        offset: int = 0,
+        *,
+        todos: bool = False,
+        due_before: datetime | None = None,
+        tags: list[str] | None = None,
+        order: str = "createdDate",
+    ):
+        with self.read_from_db() as dbh:
+            return dbh.list_thoughts(
+                limit,
+                offset,
+                todos=todos,
+                due_before=due_before,
+                tags=tags,
+                order=order,
+            )
+
 
 class KnownFile(str, Enum):
     AUDIO = "raw.mp4"
