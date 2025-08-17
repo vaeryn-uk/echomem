@@ -1,0 +1,52 @@
+import time
+import os
+from uuid import uuid4
+
+import requests
+
+from server.tests import utils
+
+
+@utils.require_local_ollama
+def test_audio_note_end_to_end(nomem_server, sample_audio):
+    base_url = nomem_server
+    auth = ("user", "pass")
+
+    # create profile
+    r = requests.post(f"{base_url}/profiles", json={"username": "test"}, auth=auth)
+    r.raise_for_status()
+    profile_id = r.json()["id"]
+
+    note_id = uuid4().hex
+    r = requests.post(
+        f"{base_url}/profiles/{profile_id}/notes/{note_id}",
+        data=sample_audio,
+        headers={"Content-Type": "audio/mp4"},
+        auth=auth,
+    )
+    r.raise_for_status()
+
+    # wait for background processing to complete
+    deadline = time.time() + float(os.getenv("NOMEM_TEST_TIMEOUT", "60"))
+    while time.time() < deadline:
+        note_resp = requests.get(
+            f"{base_url}/profiles/{profile_id}/notes/{note_id}", auth=auth
+        )
+        note_resp.raise_for_status()
+        data = note_resp.json()
+        jobs = data["meta"].get("jobs", {})
+        t_state = jobs.get("transcribe", {}).get("state")
+        e_state = jobs.get("extract-thoughts", {}).get("state")
+        if t_state == "done" and e_state == "done" and data.get("data"):
+            break
+        time.sleep(1)
+    else:
+        raise AssertionError("processing did not complete in time")
+
+    # ensure note shows up in listing
+    list_resp = requests.get(
+        f"{base_url}/profiles/{profile_id}/notes", auth=auth
+    )
+    list_resp.raise_for_status()
+    notes = list_resp.json().get("notes", [])
+    assert any(n["id"] == note_id for n in notes)
