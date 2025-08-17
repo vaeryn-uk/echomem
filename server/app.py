@@ -92,7 +92,7 @@ def get_config() -> dict[str, dict[str, object]]:
 @app.get("/ca.pem")
 def get_ca_cert() -> Response:
     if not CA_CERT_FILE.exists():
-        raise HTTPException(status_code=404, detail="ca not configured")
+        raise HTTPException(status_code=404, detail="ca not available")
 
     details = server.network.security.generate_ca_code()
 
