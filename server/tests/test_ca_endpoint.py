@@ -1,7 +1,7 @@
 from fastapi.testclient import TestClient
 
 from server.app import app
-from server.security import CA_CERT_FILE, ensure_ca
+from server.network.security import CA_CERT_FILE, ensure_ca
 
 
 def test_ca_endpoint_missing(tmp_path, monkeypatch):

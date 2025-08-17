@@ -16,6 +16,7 @@ dependencies = [
     "zeroconf",
     "openai",
     "pydantic>=2",
+    "cryptography>=45.0.6",
 ]
 
 [dependency-groups]

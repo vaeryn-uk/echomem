@@ -336,6 +336,12 @@ SERVER_CA_COMMON_NAME = ConfigVar[str](
     help="Common Name for generated certificate authority. If empty, HTTPS is disabled.",
 )
 
+SERVER_CA_REQUEST_WINDOWS_DIALOG = ConfigVar[bool](
+    "server.ca_request_windows_dialog",
+    default=True,
+    help="Notify via a Windows dialog when a client requests our CA - when first binding to this server.",
+)
+
 THOUGHT_EXTRACTION_LLM_URL = ConfigVar[str](
     "thought_extraction.llm_url",
     default="http://localhost:11434/v1",

@@ -4,15 +4,19 @@
 from __future__ import annotations
 
 import atexit
+import ctypes
+import os
+import threading
 from datetime import UTC, datetime
 import logging
-from typing import Any, Optional
+from typing import Any, Optional, Tuple
 import uuid
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import Response
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 
+import server.network
 from server.network import MDNSService
 from server.storage.storage import (
     KnownFile,
@@ -26,13 +30,13 @@ from .config import (
     SERVER_MDNS_HOST,
     SERVER_PORT,
     arg_parser,
-    resolved_dict,
+    resolved_dict, SERVER_CA_REQUEST_WINDOWS_DIALOG,
 )
 from .daemon import ensure_daemon, send_to_daemon
 from .daemon.job import Job, JobCmd
 from .logging import init_logging
 from .pagination import paginate
-from .security import CA_CERT_FILE, ensure_ca, generate_server_cert
+from server.network.security import CA_CERT_FILE, ensure_ca, generate_server_cert
 
 app = FastAPI()
 security = HTTPBasic()
@@ -89,7 +93,24 @@ def get_config() -> dict[str, dict[str, object]]:
 def get_ca_cert() -> Response:
     if not CA_CERT_FILE.exists():
         raise HTTPException(status_code=404, detail="ca not configured")
-    return Response(CA_CERT_FILE.read_bytes(), media_type="application/x-pem-file")
+
+    details = server.network.security.generate_ca_code()
+
+    if SERVER_CA_REQUEST_WINDOWS_DIALOG.get():
+        def _show_code_dialog():
+            msg = f"A client has requested certificate details{os.linesep}{os.linesep}Verification code: {details['code']}"
+            ctypes.windll.user32.MessageBoxW(None, msg, 'nomem security', 0)
+
+        t = threading.Thread(target=_show_code_dialog, daemon=True)
+        t.start()
+
+    logging.warning(f"Client requested CA details. Verification code: {details['code']}")
+
+    return Response(CA_CERT_FILE.read_bytes(), media_type="application/x-pem-file", headers={
+        "X-CA-Nonce": details['nonce'],
+        "X-CA-Timestamp": details['ts'],
+        "X-CA-Fingerprint": details['fp_hex'],
+    })
 
 
 @app.post("/profiles", status_code=201, dependencies=[Depends(_auth)])
@@ -240,6 +261,25 @@ def get_note(profile_id: str, note_id: str) -> dict[str, object]:
     return result
 
 
+def _init_https() -> Tuple[Optional[str], Optional[str]]:
+    cn = SERVER_CA_COMMON_NAME.get()
+    if cn:
+        ensure_ca(cn)
+        hostnames = [SERVER_HOST.get()]
+        mdns_host = SERVER_MDNS_HOST.get()
+
+        hostnames.append(server.network.get_lan_ip())
+
+        if mdns_host:
+            hostnames.append(f"{mdns_host}.local")
+
+        return generate_server_cert(hostnames)
+    else:
+        logging.info("no CA common name configured, running without HTTPS")
+
+    return None, None
+
+
 def main() -> None:
     import uvicorn
 
@@ -249,16 +289,7 @@ def main() -> None:
 
     ensure_daemon(SERVER_DAEMON_TIMEOUT.get())
     _init_mdns()
-
-    cert_file = key_file = None
-    cn = SERVER_CA_COMMON_NAME.get()
-    if cn:
-        ensure_ca(cn)
-        hostnames = [SERVER_HOST.get()]
-        mdns_host = SERVER_MDNS_HOST.get()
-        if mdns_host:
-            hostnames.append(f"{mdns_host}.local")
-        cert_file, key_file = generate_server_cert(hostnames)
+    (cert_file, key_file) = _init_https()
 
     uvicorn.run(
         app,
