@@ -1,5 +1,4 @@
 import time
-import os
 from uuid import uuid4
 
 import requests
@@ -49,11 +48,9 @@ def test_audio_note_end_to_end(nomem_server, sample_audio, test_timeout):
         raise AssertionError("processing did not complete in time")
 
     # ensure note shows up in listing
-    list_resp = requests.get(
-        f"{base_url}/profiles/{profile_id}/notes", auth=auth
-    )
+    list_resp = requests.get(f"{base_url}/profiles/{profile_id}/notes", auth=auth)
     list_resp.raise_for_status()
-    notes = list_resp.json().get("notes", [])
+    notes = list_resp.json().get("data", [])
     assert any(n["id"] == note_id for n in notes)
 
     # ensure at least one todo exists for the profile now
@@ -61,7 +58,7 @@ def test_audio_note_end_to_end(nomem_server, sample_audio, test_timeout):
         f"{base_url}/profiles/{profile_id}/thoughts?todos=1", auth=auth
     )
     thoughts_resp.raise_for_status()
-    thoughts = thoughts_resp.json().get("thoughts", [])
+    thoughts = thoughts_resp.json().get("data", [])
     assert len(thoughts) > 0, "no todos were extracted"
 
     # ensure at least one non-todo thought exists for the profile now
@@ -69,5 +66,5 @@ def test_audio_note_end_to_end(nomem_server, sample_audio, test_timeout):
         f"{base_url}/profiles/{profile_id}/thoughts?todos=0", auth=auth
     )
     thoughts_resp.raise_for_status()
-    thoughts = thoughts_resp.json().get("thoughts", [])
+    thoughts = thoughts_resp.json().get("data", [])
     assert len(thoughts) > 0, "no non-todo thoughts were extracted"

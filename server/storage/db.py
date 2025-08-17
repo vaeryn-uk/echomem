@@ -1,16 +1,14 @@
 from __future__ import annotations
 
-import uuid
-from contextlib import contextmanager
 import datetime
 import logging
 import sqlite3
 from typing import TYPE_CHECKING, Any, Optional
+import uuid
 
-from server.daemon.thought_extraction import ThoughtModel, ThoughtList
+from server.daemon.thought_extraction import ThoughtList
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
     from pathlib import Path
 
 PROFILE_SCHEMA = """
@@ -43,10 +41,12 @@ def _datetime_to_str(dt: datetime.datetime) -> str:
     """Convert a datetime object to a string."""
     return dt.isoformat()
 
+
 class ReadDbHandle:
     """
     A handle to read to from profile database. Do not use directly; get via Profile.read_db().
     """
+
     def __init__(self, db_path: Path) -> None:
         self.conn = sqlite3.connect(db_path, timeout=10.0)
 
@@ -56,19 +56,22 @@ class ReadDbHandle:
         self.conn.execute("PRAGMA busy_timeout=10000;")
         self.conn.executescript(PROFILE_SCHEMA)
 
-    def list_notes(self, limit: int, offset: int) -> list[dict[str, Any]]:
-        """Retrieve note stubs ordered by insertion sequence."""
+    def list_notes(self, limit: int, offset: int) -> tuple[list[dict[str, Any]], int]:
+        """Retrieve note stubs ordered by insertion sequence along with total count."""
         cur = self.conn.execute(
             "SELECT id, created_at, title FROM notes ORDER BY created_at DESC LIMIT ? OFFSET ?",
             (limit, offset),
         )
-        return [
+        notes = [
             {
                 **row,
                 "created_at": _str_to_datetime(row["created_at"]),
             }
             for row in cur.fetchall()
         ]
+
+        total = self.conn.execute("SELECT COUNT(*) FROM notes").fetchone()[0]
+        return notes, total
 
     def list_thoughts(
         self,
@@ -79,10 +82,10 @@ class ReadDbHandle:
         due_before: datetime.datetime | None = None,
         tags: list[str] | None = None,
         order: str = "createdDate",
-    ) -> list[dict[str, Any]]:
-        """Retrieve thoughts with optional filtering and ordering."""
+    ) -> tuple[list[dict[str, Any]], int]:
+        """Retrieve thoughts with optional filtering and ordering along with total count."""
 
-        query = (
+        base_query = (
             "SELECT id, created_at, note_id, thought, is_todo, due_date, completed_at, tags"
             " FROM thoughts"
         )
@@ -111,12 +114,16 @@ class ReadDbHandle:
             order_clause = "ORDER BY created_at DESC"
 
         if where:
-            query += " WHERE " + " AND ".join(where)
+            where_clause = " WHERE " + " AND ".join(where)
+        else:
+            where_clause = ""
 
-        query += f" {order_clause} LIMIT ? OFFSET ?"
-        params.extend([limit, offset])
+        total_query = "SELECT COUNT(*) FROM thoughts" + where_clause
+        total = self.conn.execute(total_query, params).fetchone()[0]
 
-        cur = self.conn.execute(query, params)
+        query = base_query + where_clause + f" {order_clause} LIMIT ? OFFSET ?"
+        query_params = params + [limit, offset]
+        cur = self.conn.execute(query, query_params)
 
         results = []
         for row in cur.fetchall():
@@ -127,21 +134,29 @@ class ReadDbHandle:
                     "note_id": row["note_id"],
                     "thought": row["thought"],
                     "is_todo": bool(row["is_todo"]),
-                    "due_date": _str_to_datetime(row["due_date"]) if row["due_date"] else None,
-                    "completed_at": _str_to_datetime(row["completed_at"]) if row["completed_at"] else None,
+                    "due_date": (
+                        _str_to_datetime(row["due_date"]) if row["due_date"] else None
+                    ),
+                    "completed_at": (
+                        _str_to_datetime(row["completed_at"])
+                        if row["completed_at"]
+                        else None
+                    ),
                     "tags": [t for t in row["tags"].split("|") if t],
                 }
             )
 
-        return results
+        return results, total
 
     def close(self):
         self.conn.close()
+
 
 class WriteDbHandle(ReadDbHandle):
     """
     A handle to write to a profile database. Do not use directly; get via Profile.write_db().
     """
+
     def upsert_note(
         self, note_id: str, created_at: datetime.datetime, title: str | None
     ) -> None:
@@ -152,8 +167,7 @@ class WriteDbHandle(ReadDbHandle):
             (note_id, _datetime_to_str(created_at), title),
         )
 
-
-    def upsert_thoughts(self, thought_list : ThoughtList, note_id: str):
+    def upsert_thoughts(self, thought_list: ThoughtList, note_id: str):
         self.conn.execute("DELETE FROM thoughts WHERE note_id = ?", (note_id,))
 
         for thought in thought_list.thoughts:
@@ -170,8 +184,12 @@ class WriteDbHandle(ReadDbHandle):
                     thought.todo,
                     _datetime_to_str(thought.dueDate) if thought.dueDate else None,
                     None,
-                    "".join([f"|{tag}|" for tag in thought.tags]) if thought.tags else "",
-                )
+                    (
+                        "".join([f"|{tag}|" for tag in thought.tags])
+                        if thought.tags
+                        else ""
+                    ),
+                ),
             )
 
     def close(self):
