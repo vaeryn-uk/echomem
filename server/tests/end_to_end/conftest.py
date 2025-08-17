@@ -2,6 +2,7 @@ import io
 import logging
 import math
 import os
+import signal
 import socket
 import struct
 import subprocess
@@ -44,6 +45,15 @@ def test_timeout():
 
 @pytest.fixture
 def nomem_server(tmp_path: Path, test_timeout: float):
+    def _popen_win(args, **kw) -> subprocess.Popen:
+        # New process group so we can signal/kill the whole tree
+        kw.setdefault("creationflags", subprocess.CREATE_NEW_PROCESS_GROUP)
+        # (optional but useful) capture output for early-exit diagnostics
+        kw.setdefault("stdout", None)
+        kw.setdefault("stderr", None)
+        kw.setdefault("text", True)
+        return subprocess.Popen(args, **kw)
+
     """Start the full nomem server in a temporary directory."""
     server_port = _find_free_port()
     daemon_port = _find_free_port()
@@ -54,34 +64,45 @@ def nomem_server(tmp_path: Path, test_timeout: float):
     root = Path(__file__).resolve().parents[3]
     env["PYTHONPATH"] = str(root) + os.pathsep + env.get("PYTHONPATH", "")
 
-    proc = subprocess.Popen(["uv", "run", "nomem-server"], cwd=tmp_path, env=env)
+    proc = _popen_win(["uv", "run", "nomem-server"], cwd=tmp_path, env=env)
     base_url = f"http://127.0.0.1:{server_port}"
 
-    deadline = time.time() + test_timeout
-    while time.time() < deadline:
-        if proc.poll() is not None:
-            out, err = proc.communicate()
-            raise RuntimeError(
-                f"server exited early\nstdout: {out.decode()}\nstderr: {err.decode()}"
-            )
+    try:
+        deadline = time.time() + test_timeout
+        while time.time() < deadline:
+            if proc.poll() is not None:
+                out, err = proc.communicate()
+                raise RuntimeError(
+                    f"server exited early\nstdout: {out.decode()}\nstderr: {err.decode()}"
+                )
+            try:
+                r = requests.get(f"{base_url}/status", timeout=1)
+                if r.status_code == 200:
+                    break
+            except Exception:
+                pass
+            time.sleep(0.5)
+        else:
+            raise RuntimeError("server failed to start in time")
+
+        yield base_url
+    finally:
+        # Graceful: send CTRL+BREAK to the process group
         try:
-            r = requests.get(f"{base_url}/status", timeout=1)
-            if r.status_code == 200:
-                break
+            if proc.poll() is None:
+                proc.send_signal(signal.CTRL_BREAK_EVENT)
+                proc.wait(timeout=test_timeout / 2)
         except Exception:
             pass
-        time.sleep(0.5)
-    else:
-        proc.terminate()
-        raise RuntimeError("server failed to start in time")
 
-    yield base_url
-
-    proc.terminate()
-    try:
-        proc.wait(timeout=test_timeout)
-    except subprocess.TimeoutExpired:
-        proc.kill()
+        # Hard kill fallback: nuke the whole tree
+        if proc.poll() is None:
+            subprocess.run(
+                ["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            proc.wait(timeout=5)
 
 
 @pytest.fixture
