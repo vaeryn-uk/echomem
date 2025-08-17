@@ -25,6 +25,12 @@ from server.config import TRANSCRIPTION_MODEL
 model = TRANSCRIPTION_MODEL.get()
 ```
 
+To enable HTTPS over the local network, set `server.ca_common_name` to a
+non-empty value. On startup the server generates a root CA in the working
+directory (`nomem-ca.pem`/`nomem-ca.key`) and a server certificate signed by
+this CA. The public CA certificate can be fetched from the `/ca.pem` endpoint
+and trusted by the mobile app.
+
 ## Scratch
 
 * Needs [cudNN](https://developer.nvidia.com/cudnn) + [CUDA Toolkit](https://developer.nvidia.com/cuda-downloads) for

@@ -42,10 +42,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.UUID
 import java.util.Date
+import com.vaeryn.nomem.network.ServerTrust
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.asRequestBody
 
 class MainActivity : ComponentActivity() {
 
@@ -133,7 +135,7 @@ class MainActivity : ComponentActivity() {
                         override fun onServiceResolved(resolved: NsdServiceInfo) {
                             val host = resolved.host.hostAddress
                             val port = resolved.port
-                            serverUrl = "http://$host:$port"
+                            serverUrl = "https://$host:$port"
                             Log.i("mdns", "discovery listener found $serverUrl from $resolved")
                         }
                     })
@@ -176,19 +178,13 @@ class MainActivity : ComponentActivity() {
         file: File
     ) = withContext(Dispatchers.IO) {
         try {
+            val client = ServerTrust.getHttpClient(this@MainActivity, baseUrl)
             val endpoint = "${baseUrl.trimEnd('/')}/profiles/$profileId/notes/$noteId"
-            val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                doOutput = true
-                setRequestProperty("Content-Type", "audio/mp4")
-            }
-            file.inputStream().use { input ->
-                conn.outputStream.use { output ->
-                    input.copyTo(output)
-                }
-            }
-            conn.responseCode
-            conn.disconnect()
+            val request = Request.Builder()
+                .url(endpoint)
+                .post(file.asRequestBody("audio/mp4".toMediaType()))
+                .build()
+            client.newCall(request).execute().use { it.close() }
         } catch (e: Exception) {
             Log.e("MainActivity", "upload failed", e)
         }

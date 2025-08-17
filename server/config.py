@@ -330,6 +330,12 @@ SERVER_MDNS_HOST = ConfigVar[str](
     help="Hostname to advertise via mDNS (without .local). If unset, mDNS is disabled.",
 )
 
+SERVER_CA_COMMON_NAME = ConfigVar[str](
+    "server.ca_common_name",
+    default="",
+    help="Common Name for generated certificate authority. If empty, HTTPS is disabled.",
+)
+
 THOUGHT_EXTRACTION_LLM_URL = ConfigVar[str](
     "thought_extraction.llm_url",
     default="http://localhost:11434/v1",

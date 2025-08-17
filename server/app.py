@@ -10,6 +10,7 @@ from typing import Any, Optional
 import uuid
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi.responses import Response
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 
 from server.network import MDNSService
@@ -19,6 +20,7 @@ from server.storage.storage import (
 )
 
 from .config import (
+    SERVER_CA_COMMON_NAME,
     SERVER_DAEMON_TIMEOUT,
     SERVER_HOST,
     SERVER_MDNS_HOST,
@@ -30,6 +32,7 @@ from .daemon import ensure_daemon, send_to_daemon
 from .daemon.job import Job, JobCmd
 from .logging import init_logging
 from .pagination import paginate
+from .security import CA_CERT_FILE, ensure_ca, generate_server_cert
 
 app = FastAPI()
 security = HTTPBasic()
@@ -80,6 +83,13 @@ def validate_uuid(uuid_str: str) -> str:
 @app.get("/config", dependencies=[Depends(_auth)])
 def get_config() -> dict[str, dict[str, object]]:
     return resolved_dict()
+
+
+@app.get("/ca.pem")
+def get_ca_cert() -> Response:
+    if not CA_CERT_FILE.exists():
+        raise HTTPException(status_code=404, detail="ca not configured")
+    return Response(CA_CERT_FILE.read_bytes(), media_type="application/x-pem-file")
 
 
 @app.post("/profiles", status_code=201, dependencies=[Depends(_auth)])
@@ -240,4 +250,21 @@ def main() -> None:
     ensure_daemon(SERVER_DAEMON_TIMEOUT.get())
     _init_mdns()
 
-    uvicorn.run(app, host=SERVER_HOST.get(), port=SERVER_PORT.get(), log_config=None)
+    cert_file = key_file = None
+    cn = SERVER_CA_COMMON_NAME.get()
+    if cn:
+        ensure_ca(cn)
+        hostnames = [SERVER_HOST.get()]
+        mdns_host = SERVER_MDNS_HOST.get()
+        if mdns_host:
+            hostnames.append(f"{mdns_host}.local")
+        cert_file, key_file = generate_server_cert(hostnames)
+
+    uvicorn.run(
+        app,
+        host=SERVER_HOST.get(),
+        port=SERVER_PORT.get(),
+        log_config=None,
+        ssl_certfile=cert_file,
+        ssl_keyfile=key_file,
+    )
