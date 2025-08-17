@@ -15,7 +15,7 @@ from contextlib import contextmanager, suppress
 import json
 import random
 import string
-from typing import IO, TYPE_CHECKING, TextIO, Optional
+from typing import IO, TYPE_CHECKING, Optional, TextIO
 
 from server.config import PROFILES_DIRECTORY
 
@@ -132,6 +132,7 @@ class Profile:
                 handle.close()
 
     def list_notes(self, limit: int = 100, offset: int = 0):
+        """Return note stubs and total count."""
         with self.read_from_db() as dbh:
             return dbh.list_notes(limit, offset)
 
@@ -145,6 +146,7 @@ class Profile:
         tags: list[str] | None = None,
         order: str = "createdDate",
     ):
+        """Return thoughts with optional filtering and total count."""
         with self.read_from_db() as dbh:
             return dbh.list_thoughts(
                 limit,
@@ -160,6 +162,7 @@ class KnownFile(str, Enum):
     AUDIO = "raw.mp4"
     RAW_TEXT = "raw.txt"
     TRANSCRIBED_TEXT = "transcribed.txt"
+
 
 BINARY_FILES = [KnownFile.AUDIO]
 

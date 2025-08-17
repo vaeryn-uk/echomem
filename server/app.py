@@ -4,17 +4,12 @@
 from __future__ import annotations
 
 import atexit
-import uuid
 from datetime import UTC, datetime
-import json
 import logging
-import socket
-import subprocess
-from subprocess import Popen
-import time
 from typing import Any, Optional
+import uuid
 
-from fastapi import Depends, FastAPI, HTTPException, Request, Path, Query
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 
 from server.network import MDNSService
@@ -24,8 +19,6 @@ from server.storage.storage import (
 )
 
 from .config import (
-    DAEMON_HOST,
-    DAEMON_PORT,
     SERVER_DAEMON_TIMEOUT,
     SERVER_HOST,
     SERVER_MDNS_HOST,
@@ -33,16 +26,15 @@ from .config import (
     arg_parser,
     resolved_dict,
 )
-from .daemon import send_to_daemon, ensure_daemon
+from .daemon import ensure_daemon, send_to_daemon
 from .daemon.job import Job, JobCmd
 from .logging import init_logging
+from .pagination import paginate
 
 app = FastAPI()
 security = HTTPBasic()
 
 _mdns: MDNSService | None = None
-
-
 
 
 def _init_mdns() -> None:
@@ -62,6 +54,7 @@ def _cleanup_mdns() -> None:
 
 
 atexit.register(_cleanup_mdns)
+
 
 def _auth(_: HTTPBasicCredentials = Depends(security)) -> bool:
     # Placeholder: accept any credentials
@@ -149,7 +142,10 @@ async def create_note(
             with note.write_file(KnownFile.RAW_TEXT) as f:
                 f.write(text_data)
 
-            send_to_daemon(Job.new(JobCmd.ExtractThoughts, profile_id, note_id), SERVER_DAEMON_TIMEOUT.get())
+            send_to_daemon(
+                Job.new(JobCmd.ExtractThoughts, profile_id, note_id),
+                SERVER_DAEMON_TIMEOUT.get(),
+            )
 
         elif content_type == "audio/mp4":
             wrote = 0
@@ -168,7 +164,10 @@ async def create_note(
             meta["contentType"] = "audio/mp4"
             meta["wordCount"] = None
 
-            send_to_daemon(Job.new(JobCmd.Transcribe, profile_id, note_id), SERVER_DAEMON_TIMEOUT.get())
+            send_to_daemon(
+                Job.new(JobCmd.Transcribe, profile_id, note_id),
+                SERVER_DAEMON_TIMEOUT.get(),
+            )
 
     note.update_meta(meta)
 
@@ -178,8 +177,8 @@ async def create_note(
 @app.get("/profiles/{profile_id}/notes", dependencies=[Depends(_auth)])
 def list_notes(profile_id: str, limit: int = 100, offset: int = 0) -> dict[str, object]:
     profile = Profile(profile_id)
-    notes = profile.list_notes(limit=limit, offset=offset)
-    return {"notes": notes}
+    notes, total = profile.list_notes(limit=limit, offset=offset)
+    return paginate(notes, limit=limit, offset=offset, total=total)
 
 
 @app.get("/profiles/{profile_id}/thoughts", dependencies=[Depends(_auth)])
@@ -193,7 +192,7 @@ def list_thoughts(
     order: str = "createdDate",
 ) -> dict[str, object]:
     profile = Profile(profile_id)
-    thoughts = profile.list_thoughts(
+    thoughts, total = profile.list_thoughts(
         limit=limit,
         offset=offset,
         todos=todos,
@@ -201,7 +200,7 @@ def list_thoughts(
         tags=tags,
         order=order,
     )
-    return {"thoughts": thoughts}
+    return paginate(thoughts, limit=limit, offset=offset, total=total)
 
 
 @app.get("/profiles/{profile_id}/notes/{note_id}", dependencies=[Depends(_auth)])

@@ -61,6 +61,16 @@ components:
         transcribe:
           $ref: '#/components/schemas/Job'
       description: Mapping of job names to their status objects.
+    PaginationMeta:
+      type: object
+      required: [start, end, total]
+      properties:
+        start:
+          type: integer
+        end:
+          type: integer
+        total:
+          type: integer
     NoteMeta:
       type: object
       required: [id, profileId, contentType, text, size, wordCount, jobs]
@@ -183,7 +193,9 @@ paths:
               schema:
                 type: object
                 properties:
-                  notes:
+                  __meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+                  data:
                     type: array
                     items:
                       $ref: '#/components/schemas/NoteMeta'
@@ -244,7 +256,9 @@ paths:
               schema:
                 type: object
                 properties:
-                  thoughts:
+                  __meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+                  data:
                     type: array
                     items:
                       type: object
