@@ -176,6 +176,8 @@ class Note:
         elif self.file_exists(KnownFile.RAW_TEXT):
             with self.file_path(KnownFile.RAW_TEXT).open("r", encoding="utf-8") as fh:
                 yield fh
+        else:
+            raise FileNotFoundError(f"no text found for note {self.note_id}")
 
     @contextmanager
     def write_file(self, known_file: KnownFile) -> Iterator[IO[str]]:

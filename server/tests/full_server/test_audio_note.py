@@ -8,7 +8,7 @@ from server.tests import utils
 
 
 @utils.require_local_ollama
-def test_audio_note_end_to_end(nomem_server, sample_audio):
+def test_audio_note_end_to_end(nomem_server, sample_audio, test_timeout):
     base_url = nomem_server
     auth = ("user", "pass")
 
@@ -17,7 +17,7 @@ def test_audio_note_end_to_end(nomem_server, sample_audio):
     r.raise_for_status()
     profile_id = r.json()["id"]
 
-    note_id = uuid4().hex
+    note_id = str(uuid4())
     r = requests.post(
         f"{base_url}/profiles/{profile_id}/notes/{note_id}",
         data=sample_audio,
@@ -27,7 +27,7 @@ def test_audio_note_end_to_end(nomem_server, sample_audio):
     r.raise_for_status()
 
     # wait for background processing to complete
-    deadline = time.time() + float(os.getenv("NOMEM_TEST_TIMEOUT", "60"))
+    deadline = time.time() + test_timeout
     while time.time() < deadline:
         note_resp = requests.get(
             f"{base_url}/profiles/{profile_id}/notes/{note_id}", auth=auth
@@ -35,8 +35,13 @@ def test_audio_note_end_to_end(nomem_server, sample_audio):
         note_resp.raise_for_status()
         data = note_resp.json()
         jobs = data["meta"].get("jobs", {})
+
         t_state = jobs.get("transcribe", {}).get("state")
         e_state = jobs.get("extract-thoughts", {}).get("state")
+
+        assert t_state != "failed", "transcription failed"
+        assert e_state != "failed", "thought extraction failed"
+
         if t_state == "done" and e_state == "done" and data.get("data"):
             break
         time.sleep(1)

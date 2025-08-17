@@ -66,6 +66,9 @@ def _do_transcribe(note: Note) -> None:
 
     transcription = transcribe(audio_path)
 
+    if not transcription:
+        raise RuntimeError(f"empty transcription received from LLM for (profile={note.profile.id}, note={note.note_id})")
+
     with note.lock():
         note.update_meta(
             {
@@ -105,16 +108,16 @@ def _worker() -> None:
             profile = Profile(job.profile, create_if_not_exists=False)
             note: Note | None = None
 
+            job.start()
+
+            # first resolve a note if possible to persist job status.
+            if job.note is not None:
+                note = profile.note(job.note, create_if_not_exists=False)
+
+            if note:
+                note.update_job(job)
+
             try:
-                job.start()
-
-                # first resolve a note if possible to persist job status.
-                if job.note is not None:
-                    note = profile.note(job.note, create_if_not_exists=False)
-
-                if note:
-                    note.update_job(job)
-
                 if job.cmd == JobCmd.Transcribe:
                     _do_transcribe(note)
                 elif job.cmd == JobCmd.ExtractThoughts:
@@ -125,9 +128,6 @@ def _worker() -> None:
 
                 job.done()
 
-                if note:
-                    note.update_job(job)
-
                 logging.info(
                     f"completed job in {time.perf_counter() - start:.4f}s: {job}"
                 )
@@ -135,11 +135,15 @@ def _worker() -> None:
 
                 for sub in job.subsequent_jobs():
                     _jobs.put(sub)
-            except Exception:
+            except RuntimeError:
+                job.fail()
                 fail_count += 1
                 logging.exception(
                     f"job processing failed in {time.perf_counter() - start:.4f}s: {job} "
                 )
+
+            if note:
+                note.update_job(job)
 
 
         # Check every loop iteration whether at least 5 seconds have passed
