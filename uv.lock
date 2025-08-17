@@ -440,6 +440,7 @@ dev = [
     { name = "black" },
     { name = "poethepoet" },
     { name = "pytest" },
+    { name = "requests" },
     { name = "ruff" },
 ]
 
@@ -464,6 +465,7 @@ dev = [
     { name = "black", specifier = ">=25.1.0" },
     { name = "poethepoet", specifier = ">=0.37.0" },
     { name = "pytest", specifier = ">=8.4.1" },
+    { name = "requests", specifier = ">=2.31.0" },
     { name = "ruff", specifier = ">=0.12.8" },
 ]
 

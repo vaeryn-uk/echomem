@@ -5,7 +5,7 @@ from contextlib import contextmanager
 import datetime
 import logging
 import sqlite3
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Optional
 
 from server.daemon.thought_extraction import ThoughtModel, ThoughtList
 
@@ -69,6 +69,71 @@ class ReadDbHandle:
             }
             for row in cur.fetchall()
         ]
+
+    def list_thoughts(
+        self,
+        limit: int,
+        offset: int,
+        *,
+        todos: Optional[bool] = None,
+        due_before: datetime.datetime | None = None,
+        tags: list[str] | None = None,
+        order: str = "createdDate",
+    ) -> list[dict[str, Any]]:
+        """Retrieve thoughts with optional filtering and ordering."""
+
+        query = (
+            "SELECT id, created_at, note_id, thought, is_todo, due_date, completed_at, tags"
+            " FROM thoughts"
+        )
+        where: list[str] = []
+        params: list[Any] = []
+
+        if todos is not None:
+            where.append("is_todo = 1" if todos else "is_todo = 0")
+
+        if due_before is not None:
+            where.append("due_date IS NOT NULL AND due_date < ?")
+            params.append(_datetime_to_str(due_before))
+
+        if tags:
+            tag_clauses = []
+            for tag in tags:
+                tag_clauses.append("tags LIKE ?")
+                params.append(f"%|{tag}|%")
+            if tag_clauses:
+                where.append("(" + " OR ".join(tag_clauses) + ")")
+
+        if order == "dueDate":
+            where.append("due_date IS NOT NULL")
+            order_clause = "ORDER BY due_date ASC"
+        else:
+            order_clause = "ORDER BY created_at DESC"
+
+        if where:
+            query += " WHERE " + " AND ".join(where)
+
+        query += f" {order_clause} LIMIT ? OFFSET ?"
+        params.extend([limit, offset])
+
+        cur = self.conn.execute(query, params)
+
+        results = []
+        for row in cur.fetchall():
+            results.append(
+                {
+                    "id": row["id"],
+                    "created_at": _str_to_datetime(row["created_at"]),
+                    "note_id": row["note_id"],
+                    "thought": row["thought"],
+                    "is_todo": bool(row["is_todo"]),
+                    "due_date": _str_to_datetime(row["due_date"]) if row["due_date"] else None,
+                    "completed_at": _str_to_datetime(row["completed_at"]) if row["completed_at"] else None,
+                    "tags": [t for t in row["tags"].split("|") if t],
+                }
+            )
+
+        return results
 
     def close(self):
         self.conn.close()

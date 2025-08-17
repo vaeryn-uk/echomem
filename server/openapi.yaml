@@ -187,6 +187,67 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/NoteMeta'
+  /profiles/{profileId}/thoughts:
+    get:
+      summary: List thoughts for a profile.
+      security:
+        - default: [ ]
+      parameters:
+        - name: profileId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 100
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 0
+        - name: todos
+          in: query
+          required: false
+          schema:
+            type: boolean
+          description: Filter to todos or not todos. Omitted = no filter (both todos and not).
+        - name: dueBefore
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: tags
+          in: query
+          required: false
+          schema:
+            type: array
+            items:
+              type: string
+        - name: order
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [createdDate, dueDate]
+            default: createdDate
+      responses:
+        '200':
+          description: A list of thoughts.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  thoughts:
+                    type: array
+                    items:
+                      type: object
   /profiles/{profileId}/notes/{noteId}:
     post:
       summary: Create a note for a profile.
