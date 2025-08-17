@@ -108,6 +108,12 @@ class Job:
             "note": str(self.note) if self.note else None,
         }
 
+    def subsequent_jobs(self) -> list["Job"]:
+        if self.cmd == JobCmd.Transcribe:
+            return [Job.new(JobCmd.ExtractThoughts, self.profile, self.note)]
+
+        return []
+
 
 class JobCmd(str, Enum):
     Transcribe = "transcribe"

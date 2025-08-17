@@ -12,7 +12,7 @@ format with the following fields:
 
 * thought - a succinct & accurate description of the thought
 * todo - true if this is some action that the user should take in the future
-* dueDate - if the todo has a concrete date that is needs to be done by
+* dueDate - if the todo has a concrete date that is needs to be done by. Note that some todos may exist without any date, in which case this field should be null.
 * tags - a way to group thoughts together. These are themes that carry across multiple thoughts. It's likely
   that a single note will likely share common tags, such as "work" or "orion-project", but not exclusively.
   These will be used for the user to search thoughts in the future. Tags are lower-case with hyphens.

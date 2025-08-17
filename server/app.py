@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import atexit
+import uuid
 from datetime import UTC, datetime
 import json
 import logging
@@ -13,7 +14,7 @@ from subprocess import Popen
 import time
 from typing import Any
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request, Path
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 
 from server.network import MDNSService
@@ -74,6 +75,15 @@ def status() -> dict:
     }
 
 
+def validate_uuid(uuid_str: str) -> str:
+    try:
+        u = uuid.UUID(uuid_str, version=4)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="invalid note id")
+
+    return str(u)
+
+
 @app.get("/config", dependencies=[Depends(_auth)])
 def get_config() -> dict[str, dict[str, object]]:
     return resolved_dict()
@@ -108,8 +118,9 @@ def get_profile(profile_id: str) -> dict[str, str]:
     dependencies=[Depends(_auth)],
 )
 async def create_note(
-    profile_id: str, note_id: str, request: Request
+    profile_id: str, request: Request, note_id: str
 ) -> dict[str, object]:
+    note_id = validate_uuid(note_id)
     try:
         profile = Profile(profile_id)
     except FileNotFoundError:
@@ -173,6 +184,7 @@ def list_notes(profile_id: str, limit: int = 100, offset: int = 0) -> dict[str, 
 
 @app.get("/profiles/{profile_id}/notes/{note_id}", dependencies=[Depends(_auth)])
 def get_note(profile_id: str, note_id: str) -> dict[str, object]:
+    note_id = validate_uuid(note_id)
     note = Profile(profile_id).note(note_id, create_if_not_exists=False)
     meta = note.get_meta()
 
@@ -185,8 +197,16 @@ def get_note(profile_id: str, note_id: str) -> dict[str, object]:
             if "note" in job:
                 del job["note"]
 
-    with note.get_text() as fh:
-        return {"meta": meta, "data": fh.read()}
+    result = {"meta": meta}
+
+    try:
+        with note.get_text() as fh:
+            result["data"] = fh.read()
+    except FileNotFoundError:
+        logging.info(f"note {note_id} has no text")
+        pass
+
+    return result
 
 
 def main() -> None:
