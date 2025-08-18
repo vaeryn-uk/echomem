@@ -75,6 +75,8 @@ class ConnectionManager(
         val caCertTimeout: Duration = 2.seconds,
         val httpConnectTimeout: Duration = 2.seconds,
         val healthCheckTimeout: Duration = 2.seconds,
+        // How long to wait if there is an error in the discovery machinery (rather than simply a failed discovery).
+        val discoveryErrorDelay: Duration = 5.seconds,
     )
 
     private val _state = MutableStateFlow<ConnState>(ConnState.Initial)
@@ -85,7 +87,10 @@ class ConnectionManager(
     // minimal external triggers (keep API small)
     fun start() {
         if (loopJob?.isActive == true) return
-        loopJob = scope.launch { loop() }
+        loopJob = scope.launch {
+            _setState(ConnState.Initial)
+            loop()
+        }
     }
 
     fun approvePairing() {
@@ -103,7 +108,7 @@ class ConnectionManager(
         clearCA()
 
         loopJob = scope.launch {
-            _state.value = ConnState.Initial
+            _setState(ConnState.Initial)
             loop()
         }
     }
@@ -137,29 +142,35 @@ class ConnectionManager(
                     }
 
                     ConnState.Offline -> {
+                        delay(1.seconds)
+
                         if (hasNetwork()) {
                             _setState(ConnState.Discovering)
-                        } else {
-                            delay(1.seconds)
                         }
                     }
 
                     ConnState.Discovering -> {
                         val deadline = now() + cfg.discoverWindow.toLong(DurationUnit.MILLISECONDS)
-                        val (endpoint, cert) = discoverUntil(deadline) ?: Pair(null, null)
+                        try {
+                            val (endpoint, cert) = discoverUntil(deadline) ?: Pair(null, null)
 
-                        if (endpoint != null) {
-                            lastDiscovered = endpoint
-                        }
+                            if (endpoint != null) {
+                                lastDiscovered = endpoint
+                            }
 
-                        if (lastDiscovered != null && hasStoredCA()) {
-                            _setState(ConnState.Verifying)
-                        } else if (cert != null) {
-                            persistCA(cert.pem)
-                            // TODO: Code verification etc.
-                            _setState(ConnState.AwaitingApproval)
-                        } else  {
+                            if (lastDiscovered != null && hasStoredCA()) {
+                                _setState(ConnState.Verifying)
+                            } else if (cert != null) {
+                                persistCA(cert.pem)
+                                // TODO: Code verification etc.
+                                _setState(ConnState.AwaitingApproval)
+                            } else  {
+                                _setState(ConnState.Offline)
+                            }
+                        } catch (e: DiscoveryException) {
+                            Log.e("nomem.ConnectionManager", "Discovery failed: ${e.message}")
                             _setState(ConnState.Offline)
+                            delay(cfg.discoveryErrorDelay)
                         }
                     }
 
@@ -200,8 +211,15 @@ class ConnectionManager(
 
     private var lastDiscovered: ResolvedEndpoint? = null
 
+    fun baseUrl(): String? = lastDiscovered?.let { "https://${it.host}:${it.port}" }
+
+    fun httpClient(): OkHttpClient? {
+        val pem = loadCA() ?: return null
+        return safeHttpsClient(pem)
+    }
+
     private val KEY_CA = "trusted_ca_pem"
-    private val MDNS_SERVICE_TYPE = "_http._tcp."
+    private val MDNS_SERVICE_TYPE = "_http._tcp.local."
     private val MDNS_SERVICE_NAME = "nomem"
 
     private val unsafeCertHttpClient: OkHttpClient by lazy {
@@ -249,8 +267,8 @@ class ConnectionManager(
 
     data class CertResponse(val pem: String)
 
-    private fun fetchCaCertificate(endpoint: ResolvedEndpoint): CertResponse? {
-        val url = "https://${endpoint.host}:${endpoint.port}/ca.pem"
+    private fun fetchCaCertificate(endpoint: ResolvedEndpoint, requestCode: Boolean = false): CertResponse? {
+        val url = "https://${endpoint.host}:${endpoint.port}/ca.pem?request_code=" + if (requestCode) "true" else "false"
         val req = Request.Builder().url(url).get().build()
 
         return try {
@@ -264,9 +282,13 @@ class ConnectionManager(
         }
     }
 
+    class DiscoveryException(message: String) : Exception(message)
+
     private suspend fun discoverUntil(deadlineMillis: Long): Pair<ResolvedEndpoint, CertResponse>? = withContext(Dispatchers.IO) {
         val remaining = (deadlineMillis - System.currentTimeMillis()).coerceAtLeast(0)
-        if (remaining == 0L) return@withContext null
+        if (remaining == 0L) {
+            throw DiscoveryException("a deadline of 0 was given to discoverUntil")
+        }
 
         // Acquire multicast so mDNS packets are delivered on Android Wi-Fi
         val wifi = appContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
@@ -278,7 +300,7 @@ class ConnectionManager(
         // Bind JmDNS to a concrete site-local IPv4 (more reliable than wildcard)
         val bindAddr = pickSiteLocalIPv4() ?: run {
             mlock.safeRelease()
-            return@withContext null
+            throw DiscoveryException("could not resolve a local IPv4")
         }
 
         val jmdns = JmDNS.create(bindAddr)
@@ -296,7 +318,7 @@ class ConnectionManager(
                 }
 
                 val resolved = ResolvedEndpoint(addr.hostAddress!!, svc.port, now())
-                val cert = fetchCaCertificate(resolved)
+                val cert = fetchCaCertificate(resolved, !hasStoredCA())
 
                 if (cert == null) {
                     Log.w("nomem.ConnectionManager", "Resolved mDNS service $resolved but no certificate was available")
@@ -335,7 +357,7 @@ class ConnectionManager(
         val pem = loadCA() ?: return false
         val client = safeHttpsClient(pem)
 
-        val url = "https://${ep.host}:${ep.port}/api/health"
+        val url = "https://${ep.host}:${ep.port}/status"
         val req = Request.Builder().url(url).get().build()
 
         return try {
@@ -390,5 +412,5 @@ class ConnectionManager(
         return client
     }
 
-    private fun now(): Long = System.nanoTime()
+    private fun now(): Long = System.currentTimeMillis()
 }
