@@ -8,14 +8,7 @@ import socket
 
 from zeroconf import ServiceInfo, Zeroconf
 
-
-# Get LAN IP (replace '192.168.' prefix with your network’s)
-def _get_lan_ip():
-    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    s.connect(("8.8.8.8", 80))
-    ip = s.getsockname()[0]
-    s.close()
-    return ip
+import server
 
 
 @dataclass
@@ -33,7 +26,7 @@ class MDNSService:
             return
 
         try:
-            addr = _get_lan_ip()
+            addr = server.network.get_lan_ip()
         except OSError:
             logging.exception("cannot start mdns service: failed to get LAN IP")
             raise

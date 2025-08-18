@@ -62,3 +62,5 @@ profiles
 nomem.log*
 *nomem.lock*
 nomem.yaml
+nomem*.key
+nomem*.pem
