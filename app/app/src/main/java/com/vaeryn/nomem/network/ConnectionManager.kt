@@ -200,6 +200,13 @@ class ConnectionManager(
 
     private var lastDiscovered: ResolvedEndpoint? = null
 
+    fun baseUrl(): String? = lastDiscovered?.let { "https://${it.host}:${it.port}" }
+
+    fun httpClient(): OkHttpClient? {
+        val pem = loadCA() ?: return null
+        return safeHttpsClient(pem)
+    }
+
     private val KEY_CA = "trusted_ca_pem"
     private val MDNS_SERVICE_TYPE = "_http._tcp."
     private val MDNS_SERVICE_NAME = "nomem"

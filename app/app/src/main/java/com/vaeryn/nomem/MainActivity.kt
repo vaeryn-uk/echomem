@@ -2,10 +2,7 @@ package com.vaeryn.nomem
 
 import android.Manifest
 import android.media.MediaRecorder
-import android.net.nsd.NsdManager
-import android.net.nsd.NsdServiceInfo
 import android.os.Bundle
-import android.content.Context
 import android.util.Log
 import android.view.MotionEvent
 import androidx.activity.ComponentActivity
@@ -18,9 +15,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
+import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -36,16 +31,17 @@ import com.vaeryn.nomem.ui.theme.MyApplicationTheme
 import androidx.room.Room
 import com.vaeryn.nomem.data.AppDatabase
 import com.vaeryn.nomem.data.Note
+import com.vaeryn.nomem.network.ConnState
+import com.vaeryn.nomem.network.ConnectionManager
 import java.text.DateFormat
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 import java.util.Date
-import com.vaeryn.nomem.network.ServerTrust
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.asRequestBody
 
@@ -55,20 +51,19 @@ class MainActivity : ComponentActivity() {
     private var currentFile: File? = null
     private var currentNoteId: String? = null
     private var startTime: Long = 0L
-    private lateinit var nsdManager: NsdManager
-    private var discoveryListener: NsdManager.DiscoveryListener? = null
-    private var serverUrl by mutableStateOf<String?>(null)
+    private lateinit var connMgr: ConnectionManager
     private val db by lazy { Room.databaseBuilder(applicationContext, AppDatabase::class.java, "notes.db").build() }
     private val noteDao by lazy { db.noteDao() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        nsdManager = getSystemService(Context.NSD_SERVICE) as NsdManager
-        discoverServer()
+        val prefs = getSharedPreferences("conn", MODE_PRIVATE)
+        connMgr = ConnectionManager(applicationContext, prefs)
+        connMgr.start()
         setContent {
             MyApplicationTheme {
-                MainScreen()
+                AppRoot()
             }
         }
     }
@@ -90,7 +85,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun stopRecording(serverUrl: String?, profileId: String) {
+    private fun stopRecording(profileId: String) {
         recorder?.run {
             try {
                 stop()
@@ -105,8 +100,10 @@ class MainActivity : ComponentActivity() {
         val createdAt = System.currentTimeMillis()
         val duration = (createdAt - startTime) / 1000f
         lifecycleScope.launch {
-            if (profileId.isNotBlank() && !serverUrl.isNullOrBlank()) {
-                uploadNote(serverUrl, profileId, noteId, file)
+            val baseUrl = connMgr.baseUrl()
+            val client = connMgr.httpClient()
+            if (profileId.isNotBlank() && baseUrl != null && client != null) {
+                uploadNote(client, baseUrl, profileId, noteId, file)
             }
             noteDao.insert(
                 Note(
@@ -122,63 +119,19 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun discoverServer() {
-        val serviceType = "_http._tcp."
-        discoveryListener = object : NsdManager.DiscoveryListener {
-            override fun onDiscoveryStarted(regType: String) {}
-
-            override fun onServiceFound(service: NsdServiceInfo) {
-                if (service.serviceName == "nomem") {
-                    nsdManager.resolveService(service, object : NsdManager.ResolveListener {
-                        override fun onResolveFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {}
-
-                        override fun onServiceResolved(resolved: NsdServiceInfo) {
-                            val host = resolved.host.hostAddress
-                            val port = resolved.port
-                            serverUrl = "https://$host:$port"
-                            Log.i("mdns", "discovery listener found $serverUrl from $resolved")
-                        }
-                    })
-                }
-            }
-
-
-
-            override fun onServiceLost(service: NsdServiceInfo) {
-                if (service.serviceName == "nomem") {
-                    // Don't actually lose the URL; we'll just fail to connect to it
-                    // if it's gone. This accounts for slow mdns updates at the OS level.
-                    //serverUrl = null
-                }
-            }
-
-            override fun onDiscoveryStopped(serviceType: String) {}
-
-            override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
-                nsdManager.stopServiceDiscovery(this)
-            }
-
-            override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) {
-                nsdManager.stopServiceDiscovery(this)
-            }
-        }
-        Log.i("mdns", "about to start discoverServices()")
-        nsdManager.discoverServices(serviceType, NsdManager.PROTOCOL_DNS_SD, discoveryListener)
-    }
-
     override fun onDestroy() {
-        discoveryListener?.let { nsdManager.stopServiceDiscovery(it) }
+        connMgr.close()
         super.onDestroy()
     }
 
     private suspend fun uploadNote(
+        client: OkHttpClient,
         baseUrl: String,
         profileId: String,
         noteId: String,
         file: File
     ) = withContext(Dispatchers.IO) {
         try {
-            val client = ServerTrust.getHttpClient(this@MainActivity, baseUrl)
             val endpoint = "${baseUrl.trimEnd('/')}/profiles/$profileId/notes/$noteId"
             val request = Request.Builder()
                 .url(endpoint)
@@ -192,23 +145,14 @@ class MainActivity : ComponentActivity() {
 
     @OptIn(ExperimentalComposeUiApi::class)
     @Composable
-    fun MainScreen() {
+    fun RecordScreen() {
         val context = LocalContext.current
-        val serverUrl = this@MainActivity.serverUrl
         var profileId by remember { mutableStateOf("") }
-        var connected by remember { mutableStateOf(false) }
         val notes by noteDao.getAll().collectAsState(initial = emptyList())
         val dateFormat = remember { DateFormat.getDateTimeInstance() }
-
-        LaunchedEffect(serverUrl) {
-            connected = false
-            if (serverUrl != null) {
-                while (true) {
-                    connected = checkServerStatus(serverUrl)
-                    delay(5000)
-                }
-            }
-        }
+        val state by connMgr.state.collectAsState()
+        val baseUrl = connMgr.baseUrl()
+        val connected = state is ConnState.Connected
 
         val permission = Manifest.permission.RECORD_AUDIO
         var hasPermission by remember {
@@ -224,7 +168,7 @@ class MainActivity : ComponentActivity() {
 
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(serverUrl ?: "Searching for server...")
+                Text(baseUrl ?: "Searching for server...")
                 Spacer(Modifier.width(8.dp))
                 Box(
                     modifier = Modifier
@@ -257,7 +201,7 @@ class MainActivity : ComponentActivity() {
                             }
 
                             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                                stopRecording(serverUrl, profileId)
+                                stopRecording(profileId)
                                 true
                             }
 
@@ -272,24 +216,87 @@ class MainActivity : ComponentActivity() {
                 items(notes) { note ->
                     val date = Date(note.createdAt)
                     Text("${dateFormat.format(date)} - ${"%.1f".format(note.duration)}s")
+            }
+        }
+    }
+
+    @Composable
+    fun NotesScreen() {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text("Notes coming soon")
+        }
+    }
+
+    @Composable
+    fun SettingsScreen() {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text("Settings coming soon")
+        }
+    }
+
+    @Composable
+    fun PairingScreen(state: ConnState) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text("Ensure server is running and wait for approval message")
+        }
+        if (state is ConnState.AwaitingApproval) {
+            AlertDialog(
+                onDismissRequest = {},
+                text = { Text("Approve new server?") },
+                confirmButton = {
+                    TextButton(onClick = { connMgr.approvePairing() }) { Text("Approve") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { connMgr.rejectPairing() }) { Text("Reject") }
+                }
+            )
+        }
+    }
+
+    @Composable
+    fun MainTabs() {
+        var selected by remember { mutableStateOf(0) }
+        Scaffold(
+            bottomBar = {
+                NavigationBar {
+                    NavigationBarItem(
+                        selected = selected == 0,
+                        onClick = { selected = 0 },
+                        icon = { Text("R") },
+                        label = { Text("Record") }
+                    )
+                    NavigationBarItem(
+                        selected = selected == 1,
+                        onClick = { selected = 1 },
+                        icon = { Text("N") },
+                        label = { Text("Notes") }
+                    )
+                    NavigationBarItem(
+                        selected = selected == 2,
+                        onClick = { selected = 2 },
+                        icon = { Text("S") },
+                        label = { Text("Settings") }
+                    )
+                }
+            }
+        ) { inner ->
+            Box(modifier = Modifier.padding(inner)) {
+                when (selected) {
+                    0 -> RecordScreen()
+                    1 -> NotesScreen()
+                    2 -> SettingsScreen()
                 }
             }
         }
     }
 
-    private suspend fun checkServerStatus(baseUrl: String): Boolean = withContext(Dispatchers.IO) {
-        try {
-            val url = "${baseUrl.trimEnd('/')}/status"
-            val conn = URL(url).openConnection() as HttpURLConnection
-            conn.connectTimeout = 1000
-            conn.readTimeout = 1000
-            val code = conn.responseCode
-            conn.disconnect()
-            code == 200
-        } catch (e: Exception) {
-            Log.e("Ping", "Error checking server", e)
-            false
+    @Composable
+    fun AppRoot() {
+        val state by connMgr.state.collectAsState()
+        if (state is ConnState.Connected) {
+            MainTabs()
+        } else {
+            PairingScreen(state)
         }
     }
 }
-
