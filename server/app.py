@@ -90,27 +90,32 @@ def get_config() -> dict[str, dict[str, object]]:
 
 
 @app.get("/ca.pem")
-def get_ca_cert() -> Response:
+def get_ca_cert(request: Request) -> Response:
     if not CA_CERT_FILE.exists():
         raise HTTPException(status_code=404, detail="ca not available")
 
-    details = server.network.security.generate_ca_code()
+    if request.query_params.get("request_code", "").lower() in ["1", "true"]:
+        details = server.network.security.generate_ca_code()
 
-    if SERVER_CA_REQUEST_WINDOWS_DIALOG.get():
-        def _show_code_dialog():
-            msg = f"A client has requested certificate details{os.linesep}{os.linesep}Verification code: {details['code']}"
-            ctypes.windll.user32.MessageBoxW(None, msg, 'nomem security', 0)
+        if SERVER_CA_REQUEST_WINDOWS_DIALOG.get():
+            def _show_code_dialog():
+                msg = f"A client has requested certificate details{os.linesep}{os.linesep}Verification code: {details['code']}"
+                ctypes.windll.user32.MessageBoxW(None, msg, 'nomem security', 0)
 
-        t = threading.Thread(target=_show_code_dialog, daemon=True)
-        t.start()
+            t = threading.Thread(target=_show_code_dialog, daemon=True)
+            t.start()
 
-    logging.warning(f"Client requested CA details. Verification code: {details['code']}")
+        logging.warning(f"Client requested CA details. Verification code: {details['code']}")
 
-    return Response(CA_CERT_FILE.read_bytes(), media_type="application/x-pem-file", headers={
-        "X-CA-Nonce": details['nonce'],
-        "X-CA-Timestamp": details['ts'],
-        "X-CA-Fingerprint": details['fp_hex'],
-    })
+        headers = {
+            "X-CA-Nonce": details.get('nonce'),
+            "X-CA-Timestamp": details['ts'],
+            "X-CA-Fingerprint": details['fp_hex'],
+        }
+    else:
+        headers = None
+
+    return Response(CA_CERT_FILE.read_bytes(), media_type="application/x-pem-file", headers=headers)
 
 
 @app.post("/profiles", status_code=201, dependencies=[Depends(_auth)])

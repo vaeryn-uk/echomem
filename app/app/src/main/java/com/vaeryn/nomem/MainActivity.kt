@@ -52,7 +52,13 @@ class MainActivity : ComponentActivity() {
     private var currentNoteId: String? = null
     private var startTime: Long = 0L
     private lateinit var connMgr: ConnectionManager
-    private val db by lazy { Room.databaseBuilder(applicationContext, AppDatabase::class.java, "notes.db").build() }
+    private val db by lazy {
+        Room.databaseBuilder(
+            applicationContext,
+            AppDatabase::class.java,
+            "notes.db"
+        ).build()
+    }
     private val noteDao by lazy { db.noteDao() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -158,7 +164,7 @@ class MainActivity : ComponentActivity() {
         var hasPermission by remember {
             mutableStateOf(
                 ContextCompat.checkSelfPermission(context, permission) ==
-                    android.content.pm.PackageManager.PERMISSION_GRANTED
+                        android.content.pm.PackageManager.PERMISSION_GRANTED
             )
         }
         val permissionLauncher =
@@ -216,6 +222,7 @@ class MainActivity : ComponentActivity() {
                 items(notes) { note ->
                     val date = Date(note.createdAt)
                     Text("${dateFormat.format(date)} - ${"%.1f".format(note.duration)}s")
+                }
             }
         }
     }
