@@ -114,6 +114,14 @@ class ConnectionManager(
         pairingApproval?.complete(false)
     }
 
+    fun hasEverPaired(): Boolean {
+        return prefs.getString(BOUND_SERVER_ID, null) != null && hasStoredCA()
+    }
+
+    fun getServerName(): String? {
+        return prefs.getString(BOUND_SERVER_NAME, null)
+    }
+
     fun unpair() {
         loopJob?.cancel()
         lastValidConnection = null
@@ -171,7 +179,7 @@ class ConnectionManager(
                                 if (!discovery.cert.isNew) {
                                     _setState(ConnState.Verifying(discovery))
                                 } else {
-                                    _setState(ConnState.AwaitingApproval(discovery, !hasStoredCA()))
+                                    _setState(ConnState.AwaitingApproval(discovery, !hasEverPaired()))
                                 }
                             } else  {
                                 _setState(ConnState.Offline)
@@ -198,6 +206,7 @@ class ConnectionManager(
                             prefs.edit {
                                 putString(KEY_CA, discovered.cert.pem)
                                 putString(BOUND_SERVER_ID, discovered.cert.serverId)
+                                putString(BOUND_SERVER_NAME, discovered.cert.serverName)
                             }
 
                             _setState(ConnState.Verifying(discovered))
@@ -243,6 +252,7 @@ class ConnectionManager(
 
     private val KEY_CA = "trusted_ca_pem"
     private val BOUND_SERVER_ID = "bound_server_id"
+    private val BOUND_SERVER_NAME = "bound_server_name"
     private val CERT_ALT_NAME_PATTERN = "^urn:nomem:server:(.+)$".toRegex()
     private val MDNS_SERVICE_TYPE = "_http._tcp.local."
     private val MDNS_SERVICE_NAME = "nomem"
@@ -306,7 +316,7 @@ class ConnectionManager(
         prefs.edit { remove(KEY_CA) }
     }
 
-    private fun hasNetwork(): Boolean {
+    fun hasNetwork(): Boolean {
         val cm = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         val network = cm.activeNetwork ?: return false
         val caps = cm.getNetworkCapabilities(network) ?: return false

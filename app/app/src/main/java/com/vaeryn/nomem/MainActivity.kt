@@ -24,6 +24,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
@@ -157,8 +159,16 @@ class MainActivity : ComponentActivity() {
         val notes by noteDao.getAll().collectAsState(initial = emptyList())
         val dateFormat = remember { DateFormat.getDateTimeInstance() }
         val state by connMgr.state.collectAsState()
-        val baseUrl = connMgr.baseUrl()
         val connected = state is ConnState.Connected
+
+        val serverName = connMgr.getServerName()
+        val connStr = if (serverName != null && connected) {
+            "Connected: $serverName"
+        } else if (connMgr.hasNetwork()) {
+            "Searching for server..."
+        } else {
+            "Offline (no network)"
+        }
 
         val permission = Manifest.permission.RECORD_AUDIO
         var hasPermission by remember {
@@ -173,11 +183,18 @@ class MainActivity : ComponentActivity() {
             }
 
         Column(modifier = Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(baseUrl ?: "Searching for server...")
-                Spacer(Modifier.width(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    connStr,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
                 Box(
-                    modifier = Modifier
+                    Modifier
                         .size(16.dp)
                         .clip(CircleShape)
                         .background(if (connected) Color.Green else Color.Red)
@@ -243,26 +260,32 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     fun PairingScreen(state: ConnState) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("Ensure server is running and wait for approval message")
-        }
-        if (state is ConnState.AwaitingApproval) {
-            val text = if (state.isFirst) {
-                "Pair with \"${state.discovery.cert.serverName}\"?"
-            } else {
-                "${state.discovery.cert.serverName} has a new certificate. Accept?"
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(24.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Text(
+                    text = "To get started, pair your device to a nomem server.",
+                    style = MaterialTheme.typography.titleMedium,
+                    textAlign = TextAlign.Center
+                )
+                CircularProgressIndicator(
+                    modifier = Modifier.size(48.dp),
+                    strokeWidth = 4.dp
+                )
+                Text(
+                    text = "Ensure the server is running in your local network and wait for an approval dialog.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
             }
-
-            AlertDialog(
-                onDismissRequest = {},
-                text = { Text(text) },
-                confirmButton = {
-                    TextButton(onClick = { connMgr.approvePairing() }) { Text("Approve") }
-                },
-                dismissButton = {
-                    TextButton(onClick = { connMgr.rejectPairing() }) { Text("Reject") }
-                }
-            )
         }
     }
 
@@ -306,10 +329,30 @@ class MainActivity : ComponentActivity() {
     @Composable
     fun AppRoot() {
         val state by connMgr.state.collectAsState()
-        if (state is ConnState.Connected) {
+        if (connMgr.hasEverPaired()) {
             MainTabs()
         } else {
             PairingScreen(state)
+        }
+
+        if (state is ConnState.AwaitingApproval) {
+            val approvalState = state as ConnState.AwaitingApproval
+            val text = if (approvalState.isFirst) {
+                "Pair with \"${approvalState.discovery.cert.serverName}\"?"
+            } else {
+                "${approvalState.discovery.cert.serverName} has a new certificate. Accept?"
+            }
+
+            AlertDialog(
+                onDismissRequest = {},
+                text = { Text(text) },
+                confirmButton = {
+                    TextButton(onClick = { connMgr.approvePairing() }) { Text("Approve") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { connMgr.rejectPairing() }) { Text("Reject") }
+                }
+            )
         }
     }
 }
