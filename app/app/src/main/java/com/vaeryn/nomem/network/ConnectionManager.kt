@@ -171,7 +171,7 @@ class ConnectionManager(
                                 if (!discovery.cert.isNew) {
                                     _setState(ConnState.Verifying(discovery))
                                 } else {
-                                    _setState(ConnState.AwaitingApproval(discovery, hasStoredCA()))
+                                    _setState(ConnState.AwaitingApproval(discovery, !hasStoredCA()))
                                 }
                             } else  {
                                 _setState(ConnState.Offline)
