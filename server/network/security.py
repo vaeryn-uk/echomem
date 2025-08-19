@@ -244,8 +244,6 @@ def generate_server_cert(hostnames: Iterable[str]) -> tuple[str, str]:
 
     return str(SERVER_CERT_FILE), str(SERVER_KEY_FILE)
 
-
-
 def _b32_nopad(b: bytes) -> str:
     return base64.b32encode(b).decode("ascii").rstrip("=")
 
@@ -254,21 +252,19 @@ def _humanize_code(b32: str) -> str:
     s = b32[:12]
     return "-".join([s[i:i+4] for i in range(0, 12, 4)])
 
-def generate_ca_code() -> dict:
+def generate_ca_code(server_id: str) -> dict:
     if not CA_CERT_FILE.exists():
         raise RuntimeError("CA not found; call ensure_ca() first")
 
     cert = x509.load_pem_x509_certificate(CA_CERT_FILE.read_bytes())
     cert_der = cert.public_bytes(serialization.Encoding.DER)
-    fp_hex = hashlib.sha256(cert_der).hexdigest()
 
     nonce = base64.urlsafe_b64encode(os.urandom(16)).decode("ascii").rstrip("=")
-    ts = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0).isoformat() + "Z"
 
     h = hashlib.sha256()
     h.update(cert_der)
     h.update(nonce.encode("ascii"))
-    h.update(ts.encode("ascii"))
+    h.update(server_id.encode("ascii"))
     digest = h.digest()
 
     # 50 bits ≈ 1 in 1.12e15 accidental match; truncate to first 7 bytes, then mask to 50 bits
@@ -278,7 +274,6 @@ def generate_ca_code() -> dict:
 
     return {
         "nonce": nonce,
-        "ts": ts,
-        "fp_hex": fp_hex,
+        "fp_hex": ca_fingerprint(),
         "code": code,
     }

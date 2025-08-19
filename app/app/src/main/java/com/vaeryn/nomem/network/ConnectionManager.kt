@@ -32,6 +32,7 @@ import java.io.ByteArrayInputStream
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.NetworkInterface
+import java.nio.charset.StandardCharsets
 import java.security.KeyStore
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -60,6 +61,7 @@ sealed interface ConnState {
     data class AwaitingApproval(
         val discovery : DiscoveryResponse,
         val isFirst : Boolean,
+        val userCode: String,
     ) : ConnState
 
     // Once approval for a new server is given, we then verify the connection
@@ -176,10 +178,14 @@ class ConnectionManager(
                             val discovery = discoverUntil(deadline)
 
                             if (discovery != null) {
-                                if (!discovery.cert.isNew) {
+                                if (discovery.cert.userCode == null) {
                                     _setState(ConnState.Verifying(discovery))
                                 } else {
-                                    _setState(ConnState.AwaitingApproval(discovery, !hasEverPaired()))
+                                    _setState(ConnState.AwaitingApproval(
+                                        discovery,
+                                        !hasEverPaired(),
+                                        discovery.cert.userCode
+                                    ))
                                 }
                             } else  {
                                 _setState(ConnState.Offline)
@@ -324,7 +330,48 @@ class ConnectionManager(
                 caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
     }
 
-    data class CertResponse(val pem: String, val serverId: String, val isNew: Boolean, val serverName: String)
+    data class CertResponse(
+        val pem: String,
+        val serverId: String,
+        val serverName: String,
+        val userCode: String? // Only set for new certs.
+    )
+
+    // RFC 4648 Base32 (A–Z, 2–7), no padding
+    private fun base32NoPad(data: ByteArray): String {
+        val alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".toCharArray()
+        var bits = 0
+        var value = 0
+        val out = StringBuilder((data.size * 8 + 4) / 5)
+        for (b in data) {
+            value = (value shl 8) or (b.toInt() and 0xFF)
+            bits += 8
+            while (bits >= 5) {
+                out.append(alphabet[(value shr (bits - 5)) and 0x1F])
+                bits -= 5
+            }
+        }
+        if (bits > 0) {
+            out.append(alphabet[(value shl (5 - bits)) and 0x1F])
+        }
+        return out.toString()
+    }
+
+    private fun deriveUserCode(cert: X509Certificate, nonce: String, serverId: String): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        md.update(cert.encoded) // DER bytes
+        md.update(nonce.toByteArray(StandardCharsets.US_ASCII))
+        md.update(serverId.toByteArray(StandardCharsets.US_ASCII))
+        val digest = md.digest()
+
+        // First 7 bytes, then keep only the top 2 bits of the last byte (50-bit truncation)
+        val trunc = digest.copyOfRange(0, 7)
+        trunc[6] = (trunc[6].toInt() and 0xC0).toByte()
+
+        val b32 = base32NoPad(trunc)           // length will be 12 for 7 bytes
+
+        return b32.chunked(4).take(3).joinToString("-")  // "XXXX-XXXX-XXXX"
+    }
 
     private fun fetchCaCertificate(endpoint: ResolvedEndpoint): DiscoveryResponse? {
         val existingCAFingerprint = x509Fingerprint(loadX509FromPem(loadCA()))
@@ -367,15 +414,27 @@ class ConnectionManager(
                     return null
                 }
 
+                val isNew = x509Fingerprint(cert) != existingCAFingerprint
+
+                val nonce = resp.headers.get("X-CA-Nonce")
+
+                if (isNew && nonce == null) {
+                    Log.w(
+                        "nomem.ConnectionManager",
+                        "A new server certificate was provided, but we did not receive a nonce"
+                    )
+                    return null
+                }
+
                 return DiscoveryResponse(
                     endpoint,
                     CertResponse(
                         bodyStr,
                         serverId,
-                        x509Fingerprint(cert) != existingCAFingerprint,
                         cert.subjectX500Principal.name
                             .removePrefix("CN=")
                             .removeSuffix(".nomem.local"),
+                        if (nonce != null) deriveUserCode(cert, nonce, serverId) else null
                     )
                 )
             }

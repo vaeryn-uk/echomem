@@ -338,9 +338,13 @@ class MainActivity : ComponentActivity() {
         if (state is ConnState.AwaitingApproval) {
             val approvalState = state as ConnState.AwaitingApproval
             val text = if (approvalState.isFirst) {
-                "Pair with \"${approvalState.discovery.cert.serverName}\"?"
+                "Pair with \"${approvalState.discovery.cert.serverName}\"?\n" +
+                "Ensure the server presents a matching code.\n\n" +
+                "Verification code:\n" + approvalState.userCode
             } else {
-                "${approvalState.discovery.cert.serverName} has a new certificate. Accept?"
+                "${approvalState.discovery.cert.serverName} has a new certificate.\n" +
+                "Ensure the server presents a matching code.\n\n" +
+                "Verification code:\n" + approvalState.userCode
             }
 
             AlertDialog(

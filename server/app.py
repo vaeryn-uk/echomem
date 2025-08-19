@@ -101,7 +101,7 @@ def get_ca_cert(request: Request) -> Response:
 
     request_fp = request.query_params.get("existing", "")
     if request_fp != ca_fingerprint():
-        details = server.network.security.generate_ca_code()
+        details = server.network.security.generate_ca_code(SERVER_ID.get())
 
         if request_fp:
             logging.info(f"A certificate request has been made with an fingerprint mismatch. Request: {request_fp}, Server: {ca_fingerprint()}")
@@ -113,7 +113,6 @@ def get_ca_cert(request: Request) -> Response:
 
         headers = {
             "X-CA-Nonce": details.get('nonce'),
-            "X-CA-Timestamp": details['ts'],
             "X-CA-Fingerprint": details['fp_hex'],
         }
     else:
