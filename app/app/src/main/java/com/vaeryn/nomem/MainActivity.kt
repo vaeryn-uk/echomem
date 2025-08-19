@@ -247,9 +247,15 @@ class MainActivity : ComponentActivity() {
             Text("Ensure server is running and wait for approval message")
         }
         if (state is ConnState.AwaitingApproval) {
+            val text = if (state.isFirst) {
+                "Pair with \"${state.discovery.cert.serverName}\"?"
+            } else {
+                "${state.discovery.cert.serverName} has a new certificate. Accept?"
+            }
+
             AlertDialog(
                 onDismissRequest = {},
-                text = { Text("Approve new server?") },
+                text = { Text(text) },
                 confirmButton = {
                     TextButton(onClick = { connMgr.approvePairing() }) { Text("Approve") }
                 },

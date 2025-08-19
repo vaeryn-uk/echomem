@@ -369,11 +369,11 @@ SERVER_DAEMON_TIMEOUT = ConfigVar[float](
     help="How long (s) the server will wait for a connection to the daemon before timing out",
 )
 
-SERVER_MDNS_ENABLED = ConfigVar[bool](
-    "server.mdns_enabled",
-    default=True,
+SERVER_NO_MDNS = ConfigVar[bool](
+    "server.no_mdns",
+    default=False,
     type=bool,
-    help="Should we advertise this server over the local network?",
+    help="Set to disable mDNS advertisements over the local network.",
 )
 
 SERVER_NO_HTTPS = ConfigVar[bool](

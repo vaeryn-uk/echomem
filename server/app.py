@@ -31,13 +31,13 @@ from .config import (
     SERVER_HOST,
     SERVER_PORT,
     arg_parser,
-    resolved_dict, SERVER_NAME, write_to_file, SERVER_MDNS_ENABLED, SERVER_ID, reload_config, SERVER_CA_EXPIRY_DAYS
+    resolved_dict, SERVER_NAME, write_to_file, SERVER_NO_MDNS, SERVER_ID, reload_config, SERVER_CA_EXPIRY_DAYS
 )
 from .daemon import ensure_daemon, send_to_daemon
 from .daemon.job import Job, JobCmd
 from .logging import init_logging
 from .pagination import paginate
-from server.network.security import CA_CERT_FILE, init_ca, generate_server_cert
+from server.network.security import CA_CERT_FILE, init_ca, generate_server_cert, ca_fingerprint
 from .user_io import prompt_for_input, display_info
 
 app = FastAPI()
@@ -46,7 +46,7 @@ security = HTTPBasic()
 _mdns: MDNSService | None = None
 
 def _init_mdns() -> None:
-    if not SERVER_MDNS_ENABLED.get():
+    if SERVER_NO_MDNS.get():
         logging.info("MDNS is disabled. Server will not be found on the local network.")
         return
 
@@ -99,12 +99,16 @@ def get_ca_cert(request: Request) -> Response:
     if not CA_CERT_FILE.exists():
         raise HTTPException(status_code=404, detail="ca not available")
 
-    if request.query_params.get("request_code", "").lower() in ["1", "true"]:
+    request_fp = request.query_params.get("existing", "")
+    if request_fp != ca_fingerprint():
         details = server.network.security.generate_ca_code()
+
+        if request_fp:
+            logging.info(f"A certificate request has been made with an fingerprint mismatch. Request: {request_fp}, Server: {ca_fingerprint()}")
 
         display_info(
             f"nomem security",
-            f"A client has requested certificate details{os.linesep}{os.linesep}Verification code: {details['code']}"
+            f"A client has requested new certificate details{os.linesep}{os.linesep}Verification code: {details['code']}"
         )
 
         headers = {

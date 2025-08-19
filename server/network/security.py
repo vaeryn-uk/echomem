@@ -8,7 +8,7 @@ import logging
 import os
 from datetime import timedelta
 from pathlib import Path
-from typing import Iterable
+from typing import Iterable, Optional
 
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
@@ -168,6 +168,11 @@ def init_ca(common_name: str, server_id: str, expiry_days: int) -> None:
     _write_private_key_pem(CA_KEY_FILE, ca_key)
     _write_cert_pem(CA_CERT_FILE, ca_cert)
 
+def ca_fingerprint() -> Optional[str]:
+    with CA_CERT_FILE.open("rb") as f:
+        cert = x509.load_pem_x509_certificate(f.read())
+        der = cert.public_bytes(serialization.Encoding.DER)
+        return hashlib.sha256(der).hexdigest()
 
 def generate_server_cert(hostnames: Iterable[str]) -> tuple[str, str]:
     """Generate a server cert signed by the CA for the provided hostnames."""

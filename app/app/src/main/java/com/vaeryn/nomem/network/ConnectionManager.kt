@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.wifi.WifiManager
+import android.util.Base64
 import android.util.Log
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -23,13 +24,16 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.DurationUnit
 import androidx.core.content.edit
+import com.vaeryn.nomem.network.ConnectionManager.CertResponse
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.io.ByteArrayInputStream
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.NetworkInterface
 import java.security.KeyStore
+import java.security.MessageDigest
 import java.security.SecureRandom
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
@@ -41,6 +45,10 @@ import javax.net.ssl.TrustManagerFactory
 import javax.net.ssl.X509TrustManager
 import kotlin.time.toJavaDuration
 
+data class ResolvedEndpoint(val host: String, val port: Int, val timeMillis: Long)
+
+data class DiscoveryResponse(val endpoint: ResolvedEndpoint, val cert : CertResponse)
+
 sealed interface ConnState {
     // Start state on boot.
     object Initial : ConnState
@@ -49,11 +57,16 @@ sealed interface ConnState {
     object Discovering : ConnState
 
     // For new servers, pending the user to ok the connection.
-    object AwaitingApproval : ConnState
+    data class AwaitingApproval(
+        val discovery : DiscoveryResponse,
+        val isFirst : Boolean,
+    ) : ConnState
 
     // Once approval for a new server is given, we then verify the connection
     // for future calls.
-    object Verifying : ConnState
+    data class Verifying(
+        val discovery : DiscoveryResponse
+    ) : ConnState
 
     // We're actively connected to the server.
     object Connected : ConnState
@@ -103,7 +116,7 @@ class ConnectionManager(
 
     fun unpair() {
         loopJob?.cancel()
-        lastDiscovered = null
+        lastValidConnection = null
         pairingApproval?.cancel()
         clearCA()
 
@@ -152,18 +165,14 @@ class ConnectionManager(
                     ConnState.Discovering -> {
                         val deadline = now() + cfg.discoverWindow.toLong(DurationUnit.MILLISECONDS)
                         try {
-                            val (endpoint, cert) = discoverUntil(deadline) ?: Pair(null, null)
+                            val discovery = discoverUntil(deadline)
 
-                            if (endpoint != null) {
-                                lastDiscovered = endpoint
-                            }
-
-                            if (lastDiscovered != null && hasStoredCA()) {
-                                _setState(ConnState.Verifying)
-                            } else if (cert != null) {
-                                persistCA(cert.pem)
-                                // TODO: Code verification etc.
-                                _setState(ConnState.AwaitingApproval)
+                            if (discovery != null) {
+                                if (!discovery.cert.isNew) {
+                                    _setState(ConnState.Verifying(discovery))
+                                } else {
+                                    _setState(ConnState.AwaitingApproval(discovery, hasStoredCA()))
+                                }
                             } else  {
                                 _setState(ConnState.Offline)
                             }
@@ -174,20 +183,34 @@ class ConnectionManager(
                         }
                     }
 
-                    ConnState.AwaitingApproval -> {
-                        pairingApproval = CompletableDeferred<Boolean>()
+                    is ConnState.AwaitingApproval -> {
+                        pairingApproval = CompletableDeferred()
                         val ok = runCatching { pairingApproval!!.await() }.getOrDefault(false)
                         pairingApproval = null
+
+                        // TODO: Code display/verification etc.
+
                         if (ok) {
-                            _setState(ConnState.Verifying)
+                            val discovered = (_state.value as ConnState.AwaitingApproval).discovery
+
+                            // Store what the user has accepted immediately.
+                            // Especially the server ID, which is immutable per install.
+                            prefs.edit {
+                                putString(KEY_CA, discovered.cert.pem)
+                                putString(BOUND_SERVER_ID, discovered.cert.serverId)
+                            }
+
+                            _setState(ConnState.Verifying(discovered))
                         } else {
                             _setState(ConnState.Discovering)
                         }
                     }
 
-                    ConnState.Verifying -> {
-                        val ok = lastDiscovered?.let { healthCheck(it) } ?: false
-                        if (ok) {
+                    is ConnState.Verifying -> {
+                        val discovered = (_state.value as ConnState.Verifying).discovery
+
+                        if (healthCheck(discovered.endpoint)) {
+                            lastValidConnection = discovered
                             _setState(ConnState.Connected)
                         } else {
                             _setState(ConnState.Discovering)
@@ -195,7 +218,7 @@ class ConnectionManager(
                     }
 
                     ConnState.Connected -> {
-                        val ok = healthCheck(lastDiscovered!!)
+                        val ok = healthCheck(lastValidConnection?.endpoint!!)
                         if (!ok) {
                             _setState(ConnState.Discovering)
                         } else {
@@ -209,9 +232,9 @@ class ConnectionManager(
         }
     }
 
-    private var lastDiscovered: ResolvedEndpoint? = null
+    private var lastValidConnection: DiscoveryResponse? = null
 
-    fun baseUrl(): String? = lastDiscovered?.let { "https://${it.host}:${it.port}" }
+    fun baseUrl(): String? = lastValidConnection?.let { "https://${it.endpoint.host}:${it.endpoint.port}" }
 
     fun httpClient(): OkHttpClient? {
         val pem = loadCA() ?: return null
@@ -219,6 +242,8 @@ class ConnectionManager(
     }
 
     private val KEY_CA = "trusted_ca_pem"
+    private val BOUND_SERVER_ID = "bound_server_id"
+    private val CERT_ALT_NAME_PATTERN = "^urn:nomem:server:(.+)$".toRegex()
     private val MDNS_SERVICE_TYPE = "_http._tcp.local."
     private val MDNS_SERVICE_NAME = "nomem"
 
@@ -242,20 +267,44 @@ class ConnectionManager(
             .build()
     }
 
-    private fun persistCA(pem: String) {
-        prefs.edit { putString(KEY_CA, pem) }
+    private fun loadCA(): String? = prefs.getString(KEY_CA, null)
+
+    private fun loadX509FromPem(pem: String?): X509Certificate? {
+        if (pem == null) {
+            return null
+        }
+
+        val der = Base64.decode(
+            pem.substringAfter("-----BEGIN CERTIFICATE-----")
+                .substringBefore("-----END CERTIFICATE-----")
+                .replace("\\s+".toRegex(), ""),
+            Base64.DEFAULT
+        )
+
+        val cf = CertificateFactory.getInstance("X.509")
+
+        try {
+            return cf.generateCertificate(ByteArrayInputStream(der)) as X509Certificate
+        } catch (_: Exception) {
+            return null
+        }
     }
 
-    private fun loadCA(): String? = prefs.getString(KEY_CA, null)
+    private fun x509Fingerprint(cert : X509Certificate?): String? {
+        if (cert == null) {
+            return null
+        }
+
+        val md = MessageDigest.getInstance("SHA-256")
+        val dig = md.digest(cert.encoded)
+        return dig.joinToString("") { "%02x".format(it) }
+    }
 
     private fun hasStoredCA(): Boolean = loadCA() != null
 
     private fun clearCA() {
         prefs.edit { remove(KEY_CA) }
     }
-
-    // ---- placeholders (implement in your app) ----
-    private data class ResolvedEndpoint(val host: String, val port: Int, val timeMillis: Long)
 
     private fun hasNetwork(): Boolean {
         val cm = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
@@ -265,26 +314,70 @@ class ConnectionManager(
                 caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
     }
 
-    data class CertResponse(val pem: String)
+    data class CertResponse(val pem: String, val serverId: String, val isNew: Boolean, val serverName: String)
 
-    private fun fetchCaCertificate(endpoint: ResolvedEndpoint, requestCode: Boolean = false): CertResponse? {
-        val url = "https://${endpoint.host}:${endpoint.port}/ca.pem?request_code=" + if (requestCode) "true" else "false"
+    private fun fetchCaCertificate(endpoint: ResolvedEndpoint): DiscoveryResponse? {
+        val existingCAFingerprint = x509Fingerprint(loadX509FromPem(loadCA()))
+
+        val url = "https://${endpoint.host}:${endpoint.port}/ca.pem?existing=" + (existingCAFingerprint ?: "")
         val req = Request.Builder().url(url).get().build()
 
         return try {
             unsafeCertHttpClient.newCall(req).execute().use { resp ->
+
                 if (!resp.isSuccessful) return null
-                val body = resp.body?.string() ?: return null
-                if ("-----BEGIN CERTIFICATE-----" in body) CertResponse(body) else null
+                val body = resp.body ?: return null
+                val bodyStr = body.string()
+
+                val cert = loadX509FromPem(bodyStr)
+                if (cert == null) {
+                    return null
+                }
+
+                var serverId : String? = null
+
+                for (entry in cert.subjectAlternativeNames ?: emptyList()) {
+                    if ((entry[0] as Number).toInt() == 6) { // uri alternate names
+                        if (entry[1] is String) {
+                            val match = CERT_ALT_NAME_PATTERN.find(entry[1] as String)
+                            serverId = match?.groupValues[1]
+                            break
+                        }
+                    }
+                }
+
+                if (serverId == null) {
+                    Log.w("nomem.ConnectionManager", "No server ID found in server certificate")
+                    return null
+                }
+
+                val serverName = cert.subjectX500Principal.name
+                if (!serverName.startsWith("CN=") || !serverName.endsWith(".nomem.local")) {
+                    Log.w("nomem.ConnectionManager", "Server certificate contains invalid subject name: $serverName")
+                    return null
+                }
+
+                return DiscoveryResponse(
+                    endpoint,
+                    CertResponse(
+                        bodyStr,
+                        serverId,
+                        x509Fingerprint(cert) != existingCAFingerprint,
+                        cert.subjectX500Principal.name
+                            .removePrefix("CN=")
+                            .removeSuffix(".nomem.local"),
+                    )
+                )
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.e("nomem.ConnectionManager", "Exception whilst fetching CA certificate", e)
             null
         }
     }
 
     class DiscoveryException(message: String) : Exception(message)
 
-    private suspend fun discoverUntil(deadlineMillis: Long): Pair<ResolvedEndpoint, CertResponse>? = withContext(Dispatchers.IO) {
+    private suspend fun discoverUntil(deadlineMillis: Long): DiscoveryResponse? = withContext(Dispatchers.IO) {
         val remaining = (deadlineMillis - System.currentTimeMillis()).coerceAtLeast(0)
         if (remaining == 0L) {
             throw DiscoveryException("a deadline of 0 was given to discoverUntil")
@@ -309,7 +402,7 @@ class ConnectionManager(
             val services = jmdns.list(MDNS_SERVICE_TYPE, remaining)
 
             for (svc in services) {
-                if (svc.name != MDNS_SERVICE_NAME) continue
+                if (!svc.name.endsWith(".$MDNS_SERVICE_NAME")) continue
 
                 // pick IPv4 if present, else any
                 val addr = svc.inet4Addresses.firstOrNull() ?: svc.inetAddresses.firstOrNull()
@@ -318,14 +411,27 @@ class ConnectionManager(
                 }
 
                 val resolved = ResolvedEndpoint(addr.hostAddress!!, svc.port, now())
-                val cert = fetchCaCertificate(resolved, !hasStoredCA())
+                val discovery = fetchCaCertificate(resolved)
 
-                if (cert == null) {
-                    Log.w("nomem.ConnectionManager", "Resolved mDNS service $resolved but no certificate was available")
+                if (discovery == null) {
+                    Log.w(
+                        "nomem.ConnectionManager",
+                        "Resolved mDNS service $resolved but no certificate was available",
+                    )
                     continue
                 }
 
-                return@withContext Pair(resolved, cert)
+                // Check the server cert is generated for the server we're bound to (if any).
+                val existingId = prefs.getString(BOUND_SERVER_ID, null)
+                if (existingId != null && discovery.cert.serverId != existingId) {
+                    Log.w(
+                        "nomem.ConnectionManager",
+                        "Received cert for server ${discovery.cert.serverId} vs bound server $existingId. Ignoring",
+                    )
+                    continue
+                }
+
+                return@withContext discovery
             }
 
             // none matched
