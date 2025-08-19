@@ -64,7 +64,11 @@ def nomem_server(tmp_path: Path, test_timeout: float):
     root = Path(__file__).resolve().parents[3]
     env["PYTHONPATH"] = str(root) + os.pathsep + env.get("PYTHONPATH", "")
 
-    proc = _popen_win(["uv", "run", "nomem-server"], cwd=tmp_path, env=env)
+    proc = _popen_win(
+        ["uv", "run", "nomem-server", "--server.no_https", "--server.no_gui", "--server.no_interactive_tty"],
+        cwd=tmp_path,
+        env=env
+    )
     base_url = f"http://127.0.0.1:{server_port}"
 
     try:

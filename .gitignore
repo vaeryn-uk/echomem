@@ -61,6 +61,6 @@ Thumbs.db
 profiles
 nomem.log*
 *nomem.lock*
-nomem.yaml
+nomem.*yaml
 nomem*.key
 nomem*.pem

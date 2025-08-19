@@ -14,7 +14,7 @@ from server.config import (
     DAEMON_HOST,
     DAEMON_PORT,
     THOUGHT_EXTRACTION_LLM_MODEL,
-    THOUGHT_EXTRACTION_LLM_URL,
+    THOUGHT_EXTRACTION_LLM_URL, DAEMON_LOG_FREQUENCY,
 )
 from server.llm import ModelOptions
 from server.logging import init_logging
@@ -146,9 +146,9 @@ def _worker() -> None:
                 note.update_job(job)
 
 
-        # Check every loop iteration whether at least 5 seconds have passed
+        # Check every loop iteration if we need to log
         now = time.perf_counter()
-        if now - last_log_time >= 5.0:
+        if now - last_log_time >= DAEMON_LOG_FREQUENCY.get():
             logging.info(f"job count since last log: (success={success_count}, fail={fail_count})")
             success_count, fail_count = 0, 0
             last_log_time = now

@@ -10,7 +10,6 @@ from zeroconf import ServiceInfo, Zeroconf
 
 import server
 
-
 @dataclass
 class MDNSService:
     """Advertise an HTTP service via mDNS."""

@@ -6,9 +6,11 @@ from __future__ import annotations
 import atexit
 import ctypes
 import os
+import string
 import threading
 from datetime import UTC, datetime
 import logging
+from random import choices
 from typing import Any, Optional, Tuple
 import uuid
 
@@ -24,30 +26,33 @@ from server.storage.storage import (
 )
 
 from .config import (
-    SERVER_CA_COMMON_NAME,
+    SERVER_NO_HTTPS,
     SERVER_DAEMON_TIMEOUT,
     SERVER_HOST,
-    SERVER_MDNS_HOST,
     SERVER_PORT,
     arg_parser,
-    resolved_dict, SERVER_CA_REQUEST_WINDOWS_DIALOG,
+    resolved_dict, SERVER_NAME, write_to_file, SERVER_MDNS_ENABLED, SERVER_ID, reload_config, SERVER_CA_EXPIRY_DAYS
 )
 from .daemon import ensure_daemon, send_to_daemon
 from .daemon.job import Job, JobCmd
 from .logging import init_logging
 from .pagination import paginate
-from server.network.security import CA_CERT_FILE, ensure_ca, generate_server_cert
+from server.network.security import CA_CERT_FILE, init_ca, generate_server_cert
+from .user_io import prompt_for_input, display_info
 
 app = FastAPI()
 security = HTTPBasic()
 
 _mdns: MDNSService | None = None
 
-
 def _init_mdns() -> None:
+    if not SERVER_MDNS_ENABLED.get():
+        logging.info("MDNS is disabled. Server will not be found on the local network.")
+        return
+
     global _mdns
 
-    host = SERVER_MDNS_HOST.get()
+    host = f"{SERVER_NAME.get()}.nomem"
     if not host:
         return
 
@@ -97,15 +102,10 @@ def get_ca_cert(request: Request) -> Response:
     if request.query_params.get("request_code", "").lower() in ["1", "true"]:
         details = server.network.security.generate_ca_code()
 
-        if SERVER_CA_REQUEST_WINDOWS_DIALOG.get():
-            def _show_code_dialog():
-                msg = f"A client has requested certificate details{os.linesep}{os.linesep}Verification code: {details['code']}"
-                ctypes.windll.user32.MessageBoxW(None, msg, 'nomem security', 0)
-
-            t = threading.Thread(target=_show_code_dialog, daemon=True)
-            t.start()
-
-        logging.warning(f"Client requested CA details. Verification code: {details['code']}")
+        display_info(
+            f"nomem security",
+            f"A client has requested certificate details{os.linesep}{os.linesep}Verification code: {details['code']}"
+        )
 
         headers = {
             "X-CA-Nonce": details.get('nonce'),
@@ -267,33 +267,62 @@ def get_note(profile_id: str, note_id: str) -> dict[str, object]:
 
 
 def _init_https() -> Tuple[Optional[str], Optional[str]]:
-    cn = SERVER_CA_COMMON_NAME.get()
-    if cn:
-        ensure_ca(cn)
-        hostnames = [SERVER_HOST.get()]
-        mdns_host = SERVER_MDNS_HOST.get()
+    if SERVER_NO_HTTPS.get():
+        logging.info("HTTPS is disabled. Server will not be available over HTTPS.")
+        return None, None
 
-        hostnames.append(server.network.get_lan_ip())
+    cn = f"{SERVER_NAME.get()}.nomem.local"
 
-        if mdns_host:
-            hostnames.append(f"{mdns_host}.local")
+    init_ca(cn, SERVER_ID.get(), SERVER_CA_EXPIRY_DAYS.get())
 
-        return generate_server_cert(hostnames)
-    else:
-        logging.info("no CA common name configured, running without HTTPS")
+    hostnames = [
+        SERVER_HOST.get(),
+        server.network.get_lan_ip(),
+        cn,
+    ]
 
-    return None, None
+    return generate_server_cert(hostnames)
+
+def _init_server_identity():
+    if not SERVER_NAME.get():
+        name = prompt_for_input(
+            "Enter a name for this nomem server (e.g., 'myhome')",
+        )
+
+        if name:
+           logging.info("Server name provided by user: " + name)
+        else:
+            name = "".join(choices(string.ascii_lowercase + string.digits, k=10))
+            logging.info("No name provided by user. Automatically generated name for server: " + name)
+
+        write_to_file(SERVER_NAME, name)
+        logging.info("Saving server name to config file")
+
+
+    if not SERVER_ID.get():
+        server_id = str(uuid.uuid4())
+        logging.info(f"Generated new server ID: {server_id}")
+        logging.info("Saving server ID to config file")
+        write_to_file(SERVER_ID, server_id)
+
+    reload_config()
+
+    logging.info(f"Running server {SERVER_NAME.get()} ({SERVER_ID.get()})")
 
 
 def main() -> None:
+    init_logging("server")
+
+    _init_server_identity()
+
     import uvicorn
 
     _ = arg_parser().parse_args()  # Just validating.
 
-    init_logging("server")
-
     ensure_daemon(SERVER_DAEMON_TIMEOUT.get())
+
     _init_mdns()
+
     (cert_file, key_file) = _init_https()
 
     uvicorn.run(

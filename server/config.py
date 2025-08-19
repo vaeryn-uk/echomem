@@ -58,9 +58,9 @@ class ConfigVar[T]:
     def __init__(
         self,
         name: str,
+        type: type,
         default: Any = None,
         *,
-        type: type = str,
         help: str | None = None,
         choices: list[T] | None = None,
         process_fn: Callable[[Any], T] | None = None,
@@ -123,18 +123,6 @@ class _Manager:
         if self._loaded:
             return
 
-        # YAML file
-        yaml_cfg = self._load_yaml()
-        for var in _registry:
-            val = self._lookup(yaml_cfg, var.name)
-            if val is not None:
-                self._values[var.name] = val
-
-        # environment variables
-        for var in _registry:
-            if var.env_name in os.environ:
-                self._values[var.name] = self._cast(os.environ[var.env_name], var.type)
-
         # command line arguments
         parser = arg_parser()
         args, _ = parser.parse_known_args()
@@ -149,6 +137,18 @@ class _Manager:
             if hasattr(args, dest) and getattr(args, dest) is not None:
                 self._values[var.name] = self._cast(getattr(args, dest), var.type)
 
+        # environment variables
+        for var in _registry:
+            if var.env_name in os.environ and var.name not in self._values:
+                self._values[var.name] = self._cast(os.environ[var.env_name], var.type)
+
+        # YAML file
+        yaml_cfg = self._load_yaml()
+        for var in _registry:
+            val = self._lookup(yaml_cfg, var.name)
+            if val is not None and var.name not in self._values:
+                self._values[var.name] = val
+
         # defaults
         for var in _registry:
             if var.name not in self._values:
@@ -162,6 +162,10 @@ class _Manager:
 
 
 _manager = _Manager()
+
+def reload_config():
+    global _manager
+    _manager = _Manager()
 
 
 def arg_parser() -> ArgumentParser:
@@ -195,23 +199,50 @@ def resolved_dict() -> dict:
         }
     return config
 
+def write_to_file(var : ConfigVar[T], value: T, path: str = "nomem.config.yaml") -> None:
+    # Load existing YAML if it exists
+    if os.path.exists(path):
+        with open(path, "r") as f:
+            try:
+                data = yaml.safe_load(f) or {}
+            except yaml.YAMLError:
+                data = {}
+    else:
+        data = {}
+
+    # Walk dot-notation (e.g. "a.b.c") and merge
+    keys = var.name.split(".")
+    ref = data
+    for k in keys[:-1]:
+        if k not in ref or not isinstance(ref[k], dict):
+            ref[k] = {}
+        ref = ref[k]
+    ref[keys[-1]] = value
+
+    # Write merged YAML back
+    with open(path, "w") as f:
+        yaml.safe_dump(data, f, sort_keys=False)
+
 
 # ---- Transcription config variables --------------------------------------
 TRANSCRIPTION_MODEL = ConfigVar[str](
     "transcription.model",
     default="small",
+    type=str,
     help="Model size or path (e.g., tiny, base, small, medium, large-v3).",
 )
 
 TRANSCRIPTION_DEVICE = ConfigVar[str](
     "transcription.device",
     default="auto",
+    type=str,
     help="Device: auto, cpu, cuda, or specific GPU id.",
 )
 
 TRANSCRIPTION_COMPUTE_TYPE = ConfigVar[str](
     "transcription.compute_type",
     default="auto",
+    type=str,
     help="Compute type: auto, int8, int8_float16, float16, float32.",
     choices=["auto", "int8", "int8_float16", "float16", "float32"],
 )
@@ -219,6 +250,7 @@ TRANSCRIPTION_COMPUTE_TYPE = ConfigVar[str](
 TRANSCRIPTION_LANGUAGE = ConfigVar[str](
     "transcription.language",
     default=None,
+    type=str,
     help="Force language code (e.g., en, fr). Default: auto-detect.",
 )
 
@@ -274,6 +306,7 @@ TRANSCRIPTION_TIMESTAMPS = ConfigVar[bool](
 PROFILES_DIRECTORY = ConfigVar[Path](
     "storage.profiles",
     default="profiles",
+    type=str,
     help="Directory where profiles are stored. Relative to current working directory.",
     process_fn=lambda x: Path(x).resolve() if x else None,
 )
@@ -281,6 +314,7 @@ PROFILES_DIRECTORY = ConfigVar[Path](
 DAEMON_HOST = ConfigVar[str](
     "daemon.host",
     default="127.0.0.1",
+    type=str,
     help="Where the daemon can be reached via a TCP socket.",
 )
 
@@ -291,10 +325,18 @@ DAEMON_PORT = ConfigVar[int](
     help="Where the daemon can be reached via a TCP socket",
 )
 
+DAEMON_LOG_FREQUENCY = ConfigVar[int](
+    "daemon.log_frequency",
+    default=30,
+    type=int,
+    help="How often our background daemon will log job progress, in seconds."
+)
+
 LOG_FILE = ConfigVar[Path](
     "logging.file",
     process_fn=lambda x: Path(x).resolve() if x else None,
     default="nomem.log",
+    type=str,
     help="Where the nomem logs are written to. Relative to current working directory.",
 )
 
@@ -302,12 +344,14 @@ LOG_LEVEL = ConfigVar[str](
     "logging.level",
     default=logging.getLevelName(logging.INFO),
     choices=list(logging.getLevelNamesMapping().keys()),
+    type=str,
     help="Log level for nomem",
 )
 
 SERVER_HOST = ConfigVar[str](
     "server.host",
     default="0.0.0.0",
+    type=str,
     help="The host the HTTP server listens on",
 )
 
@@ -321,35 +365,76 @@ SERVER_PORT = ConfigVar[int](
 SERVER_DAEMON_TIMEOUT = ConfigVar[float](
     "server.daemon_timeout",
     default=0.5,
+    type=float,
     help="How long (s) the server will wait for a connection to the daemon before timing out",
 )
 
-SERVER_MDNS_HOST = ConfigVar[str](
-    "server.mdns_host",
-    default="nomem",
-    help="Hostname to advertise via mDNS (without .local). If unset, mDNS is disabled.",
-)
-
-SERVER_CA_COMMON_NAME = ConfigVar[str](
-    "server.ca_common_name",
-    default="",
-    help="Common Name for generated certificate authority. If empty, HTTPS is disabled.",
-)
-
-SERVER_CA_REQUEST_WINDOWS_DIALOG = ConfigVar[bool](
-    "server.ca_request_windows_dialog",
+SERVER_MDNS_ENABLED = ConfigVar[bool](
+    "server.mdns_enabled",
     default=True,
-    help="Notify via a Windows dialog when a client requests our CA - when first binding to this server.",
+    type=bool,
+    help="Should we advertise this server over the local network?",
+)
+
+SERVER_NO_HTTPS = ConfigVar[bool](
+    "server.no_https",
+    default=False,
+    type=bool,
+    help="Disable HTTPS and run in plaintext. Not recommended; the app require HTTPS to connect to the server.",
+)
+
+SERVER_REGENERATE_CA = ConfigVar[bool](
+    "server.regenerate_ca",
+    default=False,
+    type=bool,
+    help="Force generation of the CA certificate and key, even if it already exists.",
+)
+
+SERVER_CA_EXPIRY_DAYS = ConfigVar[int](
+    "server.ca_expiry_days",
+    default=365,
+    type=int,
+    help="When generating a new CA certificate, set the expiry date to this many days in the future from now",
 )
 
 THOUGHT_EXTRACTION_LLM_URL = ConfigVar[str](
     "thought_extraction.llm_url",
     default="http://localhost:11434/v1",
+    type=str,
     help="URL to the LLM used for thought extraction.",
 )
 
 THOUGHT_EXTRACTION_LLM_MODEL = ConfigVar[str](
     "thought_extraction.llm_model",
     default="qwen3",
+    type=str,
     help="Model name for thought extraction.",
+)
+
+SERVER_NAME = ConfigVar[str](
+    "server.name",
+    default="",
+    type=str,
+    help="Meaningful name of the server. Used to identify itself to users of connecting device, e.g. \"myhome\"",
+)
+
+SERVER_ID = ConfigVar[str](
+    "server.id",
+    default="",
+    type=str,
+    help="Unique ID for the server. It's recommended to let the server generate this ID automatically.",
+)
+
+SERVER_NO_GUI = ConfigVar[bool](
+    "server.no_gui",
+    default=False,
+    type=bool,
+    help="Should the server display GUI elements?",
+)
+
+SERVER_NO_INTERACTIVE_TTY = ConfigVar[bool](
+    "server.no_interactive_tty",
+    default=False,
+    type=bool,
+    help="Should the server make command line interactive requests to the user?",
 )
