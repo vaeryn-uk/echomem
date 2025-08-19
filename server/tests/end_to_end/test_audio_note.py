@@ -12,7 +12,7 @@ def test_audio_note_end_to_end(nomem_server, sample_audio, test_timeout):
     auth = ("user", "pass")
 
     # create profile
-    r = requests.post(f"{base_url}/profiles", json={"username": "test"}, auth=auth)
+    r = requests.post(f"{base_url}/profiles", json={"name": "test"}, auth=auth)
     r.raise_for_status()
     profile_id = r.json()["id"]
 

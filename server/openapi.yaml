@@ -17,14 +17,14 @@ components:
   schemas:
     Profile:
       type: object
-      required: [id, username]
+      required: [id, name, created]
       properties:
         id:
           type: string
           description: Server-generated unique profile identifier.
-        username:
+        name:
           type: string
-          description: Human-friendly username.
+          description: Human-friendly name.
         created:
           type: string
           description: When the profile was created.
@@ -123,6 +123,37 @@ paths:
               schema:
                 type: object
   /profiles:
+    get:
+      summary: List all profiles.
+      security:
+        - default: [ ]
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 100
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 0
+      responses:
+        '200':
+          description: Available profiles
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  __meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Profile'
     post:
       summary: Create a profile.
       security:
@@ -133,9 +164,9 @@ paths:
           application/json:
             schema:
               type: object
-              required: [ username ]
+              required: [ name ]
               properties:
-                username:
+                name:
                   type: string
       responses:
         '201':

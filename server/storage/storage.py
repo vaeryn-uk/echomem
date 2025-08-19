@@ -157,6 +157,9 @@ class Profile:
                 order=order,
             )
 
+    def is_valid(self):
+        return self.meta_path().exists()
+
 
 class KnownFile(str, Enum):
     AUDIO = "raw.mp4"
@@ -310,3 +313,14 @@ def write_json(path: Path, data: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8") as fh:
         json.dump(data, fh)
+
+def all_profiles() -> list[Profile]:
+    out = []
+
+    for child in PROFILES_DIRECTORY.get().iterdir():
+        if child.is_dir():
+            profile = Profile(child.name)
+            if profile.is_valid():
+                out.append(profile)
+
+    return out

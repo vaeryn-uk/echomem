@@ -22,7 +22,7 @@ import server.network
 from server.network import MDNSService
 from server.storage.storage import (
     KnownFile,
-    Profile,
+    Profile, all_profiles,
 )
 
 from .config import (
@@ -123,20 +123,25 @@ def get_ca_cert(request: Request) -> Response:
 
 @app.post("/profiles", status_code=201, dependencies=[Depends(_auth)])
 async def create_profile(data: dict[str, str]) -> dict[str, str]:
-    username = data.get("username")
-    if not username:
-        raise HTTPException(400, "username required")
+    name = data.get("name")
+    if not name:
+        raise HTTPException(400, "profile name required")
     profile = Profile.new()
 
     prof_data = {
         "id": profile.id,
-        "username": username,
+        "name": name,
         "created": datetime.now(UTC).isoformat(),
     }
 
     profile.update_meta(prof_data)
 
     return prof_data
+
+@app.get("/profiles", dependencies=[Depends(_auth)])
+def get_profiles(limit: int = 100, offset: int = 0) -> dict[str, object]:
+    profs = [x.get_meta() for x in all_profiles()]
+    return paginate(profs, limit=limit, offset=offset, total=len(profs))
 
 
 @app.get("/profiles/{profile_id}", dependencies=[Depends(_auth)])
