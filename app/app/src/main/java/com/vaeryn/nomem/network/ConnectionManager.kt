@@ -4,9 +4,13 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.nsd.NsdManager
+import android.net.nsd.NsdServiceInfo
 import android.net.wifi.WifiManager
+import android.os.Build
 import android.util.Base64
 import android.util.Log
+import androidx.annotation.RequiresExtension
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,7 +28,10 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.DurationUnit
 import androidx.core.content.edit
+import com.vaeryn.nomem.network.ConnState.*
 import com.vaeryn.nomem.network.ConnectionManager.CertResponse
+import kotlinx.coroutines.selects.onTimeout
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -57,6 +64,8 @@ sealed interface ConnState {
     // When actively seeking DNS resolution to know where to connect to.
     object Discovering : ConnState
 
+    data class DiscoveryMade(val discovery : DiscoveryResponse) : ConnState
+
     // For new servers, pending the user to ok the connection.
     data class AwaitingApproval(
         val discovery : DiscoveryResponse,
@@ -75,6 +84,10 @@ sealed interface ConnState {
 
     // When we cannot connect (we lightly poll to try and get back connectivity).
     object Offline : ConnState
+
+    // Could not find anything, dropping in to a passive state until
+    // android's native DiscoveryManager finds a server.
+    object DiscoveryFailed : ConnState
 }
 
 class ConnectionManager(
@@ -90,22 +103,13 @@ class ConnectionManager(
         val caCertTimeout: Duration = 2.seconds,
         val httpConnectTimeout: Duration = 2.seconds,
         val healthCheckTimeout: Duration = 2.seconds,
-        // How long to wait if there is an error in the discovery machinery (rather than simply a failed discovery).
-        val discoveryErrorDelay: Duration = 5.seconds,
+        val passiveDiscoveryTimeout: Duration = 30.seconds,
     )
-
-    private val _state = MutableStateFlow<ConnState>(ConnState.Initial)
-    val state: StateFlow<ConnState> = _state.asStateFlow()
-
-    private var loopJob: Job? = null
 
     // minimal external triggers (keep API small)
     fun start() {
         if (loopJob?.isActive == true) return
-        loopJob = scope.launch {
-            _setState(ConnState.Initial)
-            loop()
-        }
+        restart()
     }
 
     fun approvePairing() {
@@ -125,87 +129,95 @@ class ConnectionManager(
     }
 
     fun unpair() {
-        loopJob?.cancel()
-        lastValidConnection = null
-        pairingApproval?.cancel()
         clearCA()
-
-        loopJob = scope.launch {
-            _setState(ConnState.Initial)
-            loop()
-        }
+        restart()
     }
 
     override fun close() {
         scope.cancel()
+        loopJob?.cancel()
+        lastValidConnection = null
+    }
+
+    private fun restart() {
+        Log.i("nomem.ConnectionManager", "ConnectionManager loop restarting")
+
+        loopJob?.cancel()
+        pairingApproval?.cancel()
+        pairingApproval = null
+        cachedPem = null
+        cachedClient = null
+        lastValidConnection = null
+        cancelPassiveTimeout?.cancel()
+        cancelPassiveTimeout = null
+
+        loopJob = scope.launch {
+            setState(Initial)
+            loop()
+        }
     }
 
     // ---- internal loop & signals ----
     private var pairingApproval: CompletableDeferred<Boolean>? = null
+    private var loopJob: Job? = null
+    private var lastValidConnection: DiscoveryResponse? = null
+    private var cancelPassiveTimeout: Job? = null
+    private val _state = MutableStateFlow<ConnState>(Initial)
+    @Volatile private var cachedPem: String? = null
+    @Volatile private var cachedClient: OkHttpClient? = null
+    val state: StateFlow<ConnState> = _state.asStateFlow()
 
-    private fun _setState(state : ConnState): Unit {
+    private fun setState(state : ConnState) {
         val old = _state.value
         _state.value = state
         Log.i("nomem.ConnectionManager", "State transition from $old to $state")
     }
-
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private suspend fun loop() {
         try {
             while (true) {
                 when (_state.value) {
-                    ConnState.Initial -> {
+                    Initial -> {
                         if (!hasNetwork()) {
-                            _setState(ConnState.Offline);
+                            setState(Offline);
                             continue
                         }
 
-                        _setState(ConnState.Discovering)
+                        setState(Discovering)
                     }
 
-                    ConnState.Offline -> {
+                    Offline -> {
                         delay(1.seconds)
 
                         if (hasNetwork()) {
-                            _setState(ConnState.Discovering)
+                            setState(Discovering)
                         }
                     }
 
-                    ConnState.Discovering -> {
+                    Discovering -> {
                         val deadline = now() + cfg.discoverWindow.toLong(DurationUnit.MILLISECONDS)
                         try {
                             val discovery = discoverUntil(deadline)
 
                             if (discovery != null) {
-                                if (discovery.cert.userCode == null) {
-                                    _setState(ConnState.Verifying(discovery))
-                                } else {
-                                    _setState(ConnState.AwaitingApproval(
-                                        discovery,
-                                        !hasEverPaired(),
-                                        discovery.cert.userCode
-                                    ))
-                                }
+                                setState(DiscoveryMade(discovery))
                             } else  {
-                                _setState(ConnState.Offline)
+                                setState(DiscoveryFailed)
                             }
                         } catch (e: DiscoveryException) {
                             Log.e("nomem.ConnectionManager", "Discovery failed: ${e.message}")
-                            _setState(ConnState.Offline)
-                            delay(cfg.discoveryErrorDelay)
+                            setState(DiscoveryFailed)
                         }
                     }
 
-                    is ConnState.AwaitingApproval -> {
+                    is AwaitingApproval -> {
                         pairingApproval = CompletableDeferred()
                         val ok = runCatching { pairingApproval!!.await() }.getOrDefault(false)
                         pairingApproval = null
 
-                        // TODO: Code display/verification etc.
-
                         if (ok) {
-                            val discovered = (_state.value as ConnState.AwaitingApproval).discovery
+                            val discovered = (_state.value as AwaitingApproval).discovery
 
                             // Store what the user has accepted immediately.
                             // Especially the server ID, which is immutable per install.
@@ -215,29 +227,60 @@ class ConnectionManager(
                                 putString(BOUND_SERVER_NAME, discovered.cert.serverName)
                             }
 
-                            _setState(ConnState.Verifying(discovered))
+                            setState(Verifying(discovered))
                         } else {
-                            _setState(ConnState.Discovering)
+                            setState(Discovering)
                         }
                     }
 
-                    is ConnState.Verifying -> {
-                        val discovered = (_state.value as ConnState.Verifying).discovery
+                    is Verifying -> {
+                        val discovered = (_state.value as Verifying).discovery
 
                         if (healthCheck(discovered.endpoint)) {
                             lastValidConnection = discovered
-                            _setState(ConnState.Connected)
+                            setState(Connected)
                         } else {
-                            _setState(ConnState.Discovering)
+                            setState(Discovering)
                         }
                     }
 
-                    ConnState.Connected -> {
+                    Connected -> {
                         val ok = healthCheck(lastValidConnection?.endpoint!!)
                         if (!ok) {
-                            _setState(ConnState.Discovering)
+                            setState(Discovering)
                         } else {
                             delay(cfg.healthInterval)
+                        }
+                    }
+
+                    DiscoveryFailed -> {
+                        // Just spin until a background mDNS discovery is made
+                        // or the user restarts discovery themselves.
+                        cancelPassiveTimeout?.cancel()
+                        cancelPassiveTimeout = Job()
+
+                        val discovery = passiveDiscoveryUntil(
+                            cfg.passiveDiscoveryTimeout,
+                            cancelPassiveTimeout
+                        )
+
+                        if (discovery != null) {
+                            setState(DiscoveryMade(discovery))
+                        }
+                    }
+
+                    is DiscoveryMade -> {
+                        val discovery = (state.value as DiscoveryMade).discovery
+                        if (discovery.cert.userCode == null) {
+                            setState(Verifying(discovery))
+                        } else {
+                            setState(
+                                AwaitingApproval(
+                                    discovery,
+                                    !hasEverPaired(),
+                                    discovery.cert.userCode
+                                )
+                            )
                         }
                     }
                 }
@@ -246,8 +289,6 @@ class ConnectionManager(
             // normal shutdown
         }
     }
-
-    private var lastValidConnection: DiscoveryResponse? = null
 
     fun baseUrl(): String? = lastValidConnection?.let { "https://${it.endpoint.host}:${it.endpoint.port}" }
 
@@ -454,6 +495,49 @@ class ConnectionManager(
 
     class DiscoveryException(message: String) : Exception(message)
 
+
+    private fun checkDiscovery(name: String, type: String, inetAddresses: List<InetAddress>, port: Int): DiscoveryResponse? {
+        if (type != MDNS_SERVICE_TYPE) {
+            Log.i("nomem.ConnectionManager", "Ignoring mDNS service because type $type != $MDNS_SERVICE_TYPE")
+            return null
+        }
+
+        if (!name.endsWith(".$MDNS_SERVICE_NAME")) {
+            Log.i("nomem.ConnectionManager", "Ignoring mDNS service because name $name does not match *.$MDNS_SERVICE_NAME")
+            return null
+        }
+
+        // pick IPv4 if present, else any
+        val addr = inetAddresses.firstOrNull()
+        if (addr == null || addr.hostAddress == null) {
+            Log.i("nomem.ConnectionManager", "Ignoring mDNS service because $name because no IPs with host address")
+            return null
+        }
+
+        val resolved = ResolvedEndpoint(addr.hostAddress!!, port, now())
+        val discovery = fetchCaCertificate(resolved)
+
+        if (discovery == null) {
+            Log.w(
+                "nomem.ConnectionManager",
+                "Resolved mDNS service $resolved but no certificate was available",
+            )
+            return null
+        }
+
+        // Check the server cert is generated for the server we're bound to (if any).
+        val existingId = prefs.getString(BOUND_SERVER_ID, null)
+        if (existingId != null && discovery.cert.serverId != existingId) {
+            Log.w(
+                "nomem.ConnectionManager",
+                "Received cert for server ${discovery.cert.serverId} vs bound server $existingId. Ignoring",
+            )
+            return null
+        }
+
+        return discovery
+    }
+
     private suspend fun discoverUntil(deadlineMillis: Long): DiscoveryResponse? = withContext(Dispatchers.IO) {
         val remaining = (deadlineMillis - System.currentTimeMillis()).coerceAtLeast(0)
         if (remaining == 0L) {
@@ -479,36 +563,11 @@ class ConnectionManager(
             val services = jmdns.list(MDNS_SERVICE_TYPE, remaining)
 
             for (svc in services) {
-                if (!svc.name.endsWith(".$MDNS_SERVICE_NAME")) continue
+                val discovery = checkDiscovery(svc.name, svc.type, svc.inetAddresses.asList(), svc.port)
 
-                // pick IPv4 if present, else any
-                val addr = svc.inet4Addresses.firstOrNull() ?: svc.inetAddresses.firstOrNull()
-                if (addr == null || addr.hostAddress == null) {
-                    continue
+                if (discovery != null) {
+                    return@withContext discovery
                 }
-
-                val resolved = ResolvedEndpoint(addr.hostAddress!!, svc.port, now())
-                val discovery = fetchCaCertificate(resolved)
-
-                if (discovery == null) {
-                    Log.w(
-                        "nomem.ConnectionManager",
-                        "Resolved mDNS service $resolved but no certificate was available",
-                    )
-                    continue
-                }
-
-                // Check the server cert is generated for the server we're bound to (if any).
-                val existingId = prefs.getString(BOUND_SERVER_ID, null)
-                if (existingId != null && discovery.cert.serverId != existingId) {
-                    Log.w(
-                        "nomem.ConnectionManager",
-                        "Received cert for server ${discovery.cert.serverId} vs bound server $existingId. Ignoring",
-                    )
-                    continue
-                }
-
-                return@withContext discovery
             }
 
             // none matched
@@ -555,9 +614,6 @@ class ConnectionManager(
         }
     }
 
-    @Volatile private var cachedPem: String? = null
-    @Volatile private var cachedClient: OkHttpClient? = null
-
     private fun safeHttpsClient(pem: String): OkHttpClient {
         val existing = cachedClient
         if (existing != null && cachedPem == pem) return existing
@@ -596,4 +652,77 @@ class ConnectionManager(
     }
 
     private fun now(): Long = System.currentTimeMillis()
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private suspend fun passiveDiscoveryUntil(maxDuration: Duration, cancel: Job? = null) : DiscoveryResponse? {
+        Log.i("nomem.ConnectionManager", "Attempting passive discovery for up to $maxDuration")
+
+        val result = CompletableDeferred<DiscoveryResponse?>()
+
+        val nsd = appContext.getSystemService(NsdManager::class.java)
+
+        val listener = object : NsdManager.DiscoveryListener {
+            override fun onDiscoveryStarted(regType: String) { }
+            override fun onDiscoveryStopped(serviceType: String) { }
+
+            override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
+                Log.w("nomem.ConnectionManager", "Attempt to start passive discovery failed. Error code: $errorCode")
+            }
+            override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) { }
+
+            override fun onServiceFound(service: NsdServiceInfo) {
+                nsd.resolveService(service, object : NsdManager.ResolveListener {
+                    override fun onResolveFailed(serviceInfo: NsdServiceInfo?, errorCode: Int) {
+                        Log.w("nomem.ConnectionManager", "Failed to resolve NsdServiceInfo $serviceInfo")
+                    }
+
+                    @RequiresExtension(extension = Build.VERSION_CODES.TIRAMISU, version = 17)
+                    override fun onServiceResolved(resolved: NsdServiceInfo?) {
+                        if (resolved == null) {
+                            return
+                        }
+
+                        val discovery = checkDiscovery(
+                            resolved.hostname ?: "",
+                            // Have to manipulate this as nsd produces different values
+                            // than jmdns.
+                            resolved.serviceType.removePrefix(".") + ".local.",
+                            listOfNotNull(resolved.host),
+                            resolved.port,
+                        )
+
+                        if (discovery != null) {
+                            Log.i("nomem.ConnectionManager", "Passive discovery found ${discovery.endpoint}")
+                            result.complete(discovery)
+                        } else {
+                            Log.i("nomem.ConnectionManager", "Passive discovery found ${resolved.hostname}, but it did not appear a valid nomem server")
+                        }
+                    }
+                })
+            }
+
+            override fun onServiceLost(service: NsdServiceInfo) { }
+        }
+
+
+        try {
+            withContext(Dispatchers.Main) {
+                nsd.discoverServices(
+                    MDNS_SERVICE_TYPE.removeSuffix(".local."),
+                    NsdManager.PROTOCOL_DNS_SD,
+                    listener
+                )
+            }
+
+            return select {
+                onTimeout(maxDuration) { null }
+                cancel?.onJoin { null }
+                result.onAwait { it }
+            }
+        } finally {
+            withContext(Dispatchers.Main) {
+                runCatching { nsd.stopServiceDiscovery(listener) }
+            }
+        }
+    }
 }
