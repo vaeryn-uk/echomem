@@ -68,8 +68,8 @@ def _cleanup_mdns() -> None:
 atexit.register(_cleanup_mdns)
 
 
-def _auth(_: HTTPBasicCredentials = Depends(security)) -> bool:
-    # Placeholder: accept any credentials
+def _auth() -> bool:
+    # Placeholder: accept any/no credentials
     return True
 
 

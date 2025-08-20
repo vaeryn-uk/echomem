@@ -256,6 +256,14 @@ class ConnectionManager(
         return safeHttpsClient(pem)
     }
 
+    fun httpRequest(path: String): Request.Builder {
+        val base = baseUrl()
+        if (base == null) {
+            throw RuntimeException("Cannot generate a URL as we have no connection details")
+        }
+        return Request.Builder().url(base.removeSuffix("/") + "/" + path.removePrefix("/"))
+    }
+
     private val KEY_CA = "trusted_ca_pem"
     private val BOUND_SERVER_ID = "bound_server_id"
     private val BOUND_SERVER_NAME = "bound_server_name"

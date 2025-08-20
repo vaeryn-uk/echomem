@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -28,13 +29,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.vaeryn.nomem.ui.theme.MyApplicationTheme
 import androidx.room.Room
 import com.vaeryn.nomem.data.AppDatabase
 import com.vaeryn.nomem.data.Note
+import com.vaeryn.nomem.data.Profile
 import com.vaeryn.nomem.network.ConnState
 import com.vaeryn.nomem.network.ConnectionManager
+import com.vaeryn.nomem.data.DataSynchronizer
 import java.text.DateFormat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -54,21 +58,28 @@ class MainActivity : ComponentActivity() {
     private var currentNoteId: String? = null
     private var startTime: Long = 0L
     private lateinit var connMgr: ConnectionManager
+    private lateinit var dataSync: DataSynchronizer
     private val db by lazy {
         Room.databaseBuilder(
             applicationContext,
             AppDatabase::class.java,
-            "notes.db"
+            "nomem.db"
         ).build()
     }
     private val noteDao by lazy { db.noteDao() }
+    private val profileDao by lazy { db.profileDao() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val prefs = getSharedPreferences("conn", MODE_PRIVATE)
+
         connMgr = ConnectionManager(applicationContext, prefs)
         connMgr.start()
+
+        dataSync = DataSynchronizer(db, connMgr, lifecycleScope)
+        dataSync.start()
+
         setContent {
             MyApplicationTheme {
                 AppRoot()
@@ -93,7 +104,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun stopRecording(profileId: String) {
+    private fun stopRecording(profileId: String?) {
         recorder?.run {
             try {
                 stop()
@@ -110,7 +121,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             val baseUrl = connMgr.baseUrl()
             val client = connMgr.httpClient()
-            if (profileId.isNotBlank() && baseUrl != null && client != null) {
+            if (profileId != null && baseUrl != null && client != null) {
                 uploadNote(client, baseUrl, profileId, noteId, file)
             }
             noteDao.insert(
@@ -118,7 +129,7 @@ class MainActivity : ComponentActivity() {
                     id = noteId,
                     filePath = file.absolutePath,
                     createdAt = createdAt,
-                    profileId = profileId,
+                    profileId = profileId ?: "",
                     duration = duration
                 )
             )
@@ -155,11 +166,12 @@ class MainActivity : ComponentActivity() {
     @Composable
     fun RecordScreen() {
         val context = LocalContext.current
-        var profileId by remember { mutableStateOf("") }
         val notes by noteDao.getAll().collectAsState(initial = emptyList())
         val dateFormat = remember { DateFormat.getDateTimeInstance() }
         val state by connMgr.state.collectAsState()
         val connected = state is ConnState.Connected
+        val profilesFlow = remember { db.profileDao().getAll() }
+        var profileId by rememberSaveable { mutableStateOf<String?>(null) }
 
         val serverName = connMgr.getServerName()
         val connStr = if (serverName != null && connected) {
@@ -201,15 +213,16 @@ class MainActivity : ComponentActivity() {
                 )
             }
             Spacer(Modifier.height(8.dp))
-            TextField(
-                value = profileId,
-                onValueChange = { profileId = it },
-                label = { Text("Profile ID") },
+            ProfileSelect(
+                profilesFlow = profilesFlow,
+                selectedId = profileId,
+                onSelectedId = { profileId = it },
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(16.dp))
             Button(
                 onClick = {},
+                enabled = profileId != null,
                 modifier = Modifier
                     .fillMaxWidth()
                     .pointerInteropFilter { event ->
@@ -357,6 +370,53 @@ class MainActivity : ComponentActivity() {
                     TextButton(onClick = { connMgr.rejectPairing() }) { Text("Reject") }
                 }
             )
+        }
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Composable
+    fun ProfileSelect(
+        profilesFlow: kotlinx.coroutines.flow.Flow<List<Profile>>,
+        selectedId: String?,
+        onSelectedId: (String) -> Unit,
+        modifier: Modifier = Modifier,
+        label: String = "Profile"
+    ) {
+        val profiles by profilesFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+        var expanded by rememberSaveable { mutableStateOf(false) }
+        val selected = profiles.firstOrNull { it.id == selectedId }
+
+        ExposedDropdownMenuBox(
+            expanded = expanded,
+            onExpandedChange = { expanded = !expanded }, // click toggles open/close
+            modifier = modifier.fillMaxWidth()
+        ) {
+            TextField(
+                readOnly = true,
+                value = selected?.name ?: "Select profile",
+                onValueChange = {},
+                label = { Text(label) },
+                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
+                modifier = Modifier
+                    .menuAnchor()
+                    .fillMaxWidth(),
+                singleLine = true
+            )
+
+            ExposedDropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false } // tap outside → close
+            ) {
+                profiles.forEach { p ->
+                    DropdownMenuItem(
+                        text = { Text(p.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        onClick = {
+                            onSelectedId(p.id)
+                            expanded = false // select → close
+                        }
+                    )
+                }
+            }
         }
     }
 }

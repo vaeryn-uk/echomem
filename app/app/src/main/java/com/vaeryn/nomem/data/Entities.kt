@@ -29,3 +29,11 @@ data class Note(
     val profileId: String,
     val duration: Float
 )
+
+@Entity(tableName = "profiles")
+data class Profile(
+    @PrimaryKey val id: String,
+    val name: String,
+)
+
+
