@@ -88,6 +88,12 @@ def validate_uuid(uuid_str: str) -> str:
 
     return str(u)
 
+def existing_profile(profile_id: str) -> Profile:
+    try:
+        return Profile(profile_id, create_if_not_exists=False)
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="profile not found")
+
 
 @app.get("/config", dependencies=[Depends(_auth)])
 def get_config() -> dict[str, dict[str, object]]:
@@ -235,7 +241,7 @@ def list_thoughts(
     tags: list[str] | None = Query(default=None),
     order: str = "createdDate",
 ) -> dict[str, object]:
-    profile = Profile(profile_id)
+    profile = existing_profile(profile_id)
     thoughts, total = profile.list_thoughts(
         limit=limit,
         offset=offset,
@@ -245,6 +251,36 @@ def list_thoughts(
         order=order,
     )
     return paginate(thoughts, limit=limit, offset=offset, total=total)
+
+
+@app.get("/profiles/{profile_id}/notes/{note_id}/thoughts", dependencies=[Depends(_auth)])
+def list_thoughts(
+    profile_id: str,
+    note_id: str,
+    limit: int = 100,
+    offset: int = 0,
+) -> dict[str, object]:
+    profile = existing_profile(profile_id)
+    note_id = validate_uuid(note_id)
+    thoughts, total = profile.list_thoughts(
+        limit=limit,
+        offset=offset,
+        note_id=note_id,
+    )
+    try:
+        note = profile.note(note_id, create_if_not_exists=False)
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="note not found")
+
+    status = (
+        "complete"
+        if note.get_meta().get("jobs").get(JobCmd.ExtractThoughts.value, {}).get("state", "") == "done"
+        else "processing"
+    )
+    return {
+        **{"status": status},
+        **paginate(thoughts, limit=limit, offset=offset, total=total),
+    }
 
 
 @app.get("/profiles/{profile_id}/notes/{note_id}", dependencies=[Depends(_auth)])

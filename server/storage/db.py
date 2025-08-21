@@ -82,6 +82,7 @@ class ReadDbHandle:
         due_before: datetime.datetime | None = None,
         tags: list[str] | None = None,
         order: str = "createdDate",
+        note_id: str | None = None
     ) -> tuple[list[dict[str, Any]], int]:
         """Retrieve thoughts with optional filtering and ordering along with total count."""
 
@@ -106,6 +107,10 @@ class ReadDbHandle:
                 params.append(f"%|{tag}|%")
             if tag_clauses:
                 where.append("(" + " OR ".join(tag_clauses) + ")")
+
+        if note_id is not None:
+            where.append("note_id = ?")
+            params.append(note_id)
 
         if order == "dueDate":
             where.append("due_date IS NOT NULL")

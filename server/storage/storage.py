@@ -145,6 +145,7 @@ class Profile:
         due_before: datetime | None = None,
         tags: list[str] | None = None,
         order: str = "createdDate",
+        note_id: str | None = None,
     ):
         """Return thoughts with optional filtering and total count."""
         with self.read_from_db() as dbh:
@@ -155,6 +156,7 @@ class Profile:
                 due_before=due_before,
                 tags=tags,
                 order=order,
+                note_id=note_id,
             )
 
     def is_valid(self):
