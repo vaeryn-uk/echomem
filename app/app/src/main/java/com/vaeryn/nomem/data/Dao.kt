@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -14,6 +15,9 @@ interface NoteDao {
 
     @Query("SELECT * FROM notes ORDER BY createdAt DESC")
     fun getAll(): Flow<List<Note>>
+
+    @Query("SELECT * FROM notes WHERE id = :id")
+    suspend fun getById(id: String): Note?
 
     @Query("""
         SELECT id FROM notes
@@ -37,14 +41,11 @@ interface NoteDao {
     """)
     suspend fun markSyncStatus(id: String, status: SyncStatus)
 
-    @Query("SELECT * FROM notes WHERE id = :id")
-    suspend fun getById(id: String): Note?
-
     @Query("SELECT COUNT(*) FROM notes WHERE syncStatus = 'PENDING'")
     fun pendingCount(): Flow<Int>
 
     @Transaction
-    suspend fun claimNextForSync(): Note? {
+    suspend fun claimNextForUpload(): Note? {
         while (true) {
             val id = findNextToSync() ?: return null
             val updated = markInProgress(id)
@@ -54,6 +55,9 @@ interface NoteDao {
             // Lost the race; try again.
         }
     }
+
+    @Query("SELECT * FROM notes WHERE syncStatus = :status")
+    suspend fun getAllByStatus(status : SyncStatus) : List<Note>
 }
 
 @Dao
@@ -75,4 +79,10 @@ interface ProfileDao {
         deleteAll()
         upsertAll(items)
     }
+}
+
+@Dao
+interface ThoughtDao {
+    @Upsert
+    suspend fun insert(thought: Thought)
 }

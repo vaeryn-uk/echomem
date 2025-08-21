@@ -274,7 +274,7 @@ def list_thoughts(
 
     status = (
         "complete"
-        if note.get_meta().get("jobs").get(JobCmd.ExtractThoughts.value, {}).get("state", "") == "done"
+        if note.get_meta() and note.get_meta().get("jobs", {}).get(JobCmd.ExtractThoughts.value, {}).get("state", "") == "done"
         else "processing"
     )
     return {

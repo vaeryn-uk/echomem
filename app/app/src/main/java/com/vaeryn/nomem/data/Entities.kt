@@ -17,6 +17,7 @@ enum class SyncStatus {
     PROGRESS,
     FAILED,
     UPLOADED,
+    COMPLETED,
 }
 
 @Entity(tableName = "notes")
@@ -27,13 +28,24 @@ data class Note(
     val syncStatus: SyncStatus = SyncStatus.PENDING,
     val syncedAt: Long? = null,
     val profileId: String,
-    val duration: Float
+    val duration: Float,
 )
 
 @Entity(tableName = "profiles")
 data class Profile(
     @PrimaryKey val id: String,
     val name: String,
+)
+
+@Entity(tableName = "thoughts")
+data class Thought(
+    @PrimaryKey val id: String,
+    val noteId: String,
+    val thought: String,
+    val isTodo: Boolean,
+    val dueDate: Long? = null,
+    val completedAt: Long? = null,
+    val tags: String = "",
 )
 
 

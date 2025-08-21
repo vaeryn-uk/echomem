@@ -77,7 +77,7 @@ class MainActivity : ComponentActivity() {
         connMgr = ConnectionManager(applicationContext, prefs)
         connMgr.start()
 
-        dataSync = DataSynchronizer(db, connMgr, lifecycleScope, prefs)
+        dataSync = DataSynchronizer(db, connMgr, lifecycleScope)
         dataSync.start()
 
         setContent {
@@ -131,7 +131,7 @@ class MainActivity : ComponentActivity() {
                     filePath = file.absolutePath,
                     createdAt = createdAt,
                     profileId = profileId,
-                    duration = duration
+                    duration = duration,
                 )
             )
 

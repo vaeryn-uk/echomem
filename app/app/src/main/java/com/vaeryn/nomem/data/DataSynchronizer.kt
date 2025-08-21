@@ -1,12 +1,13 @@
 package com.vaeryn.nomem.data
 
 import android.util.Log
-import com.vaeryn.nomem.AppPreferences
 import com.vaeryn.nomem.network.ConnState
 import com.vaeryn.nomem.network.ConnectionManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.serialization.json.Json
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.selects.onTimeout
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -25,6 +26,8 @@ import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.Response
 import java.io.File
+import kotlin.time.ExperimentalTime
+import kotlin.time.Instant
 import kotlin.time.TimeSource
 
 open class SynchronizationException(message: String, cause: Throwable? = null) : RuntimeException(message, cause)
@@ -34,7 +37,6 @@ class DataSynchronizer(
     private val db: AppDatabase,
     private val connMgr: ConnectionManager,
     private val scope: CoroutineScope,
-    private val prefs: AppPreferences,
 ) {
     private var job: Job? = null
 
@@ -98,6 +100,7 @@ class DataSynchronizer(
         return client
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     private suspend fun processQueue() = coroutineScope {
         val client = getClient()
 
@@ -131,7 +134,7 @@ class DataSynchronizer(
                 }
 
                 onNewNote.onReceive {
-                    val toSync = db.noteDao().claimNextForSync() ?: return@onReceive
+                    val toSync = db.noteDao().claimNextForUpload() ?: return@onReceive
 
                     val start = TimeSource.Monotonic.markNow()
                     Log.i("nomem.DataSynchronizer", "Acquired note ${toSync.id} for sync. Starting...")
@@ -164,6 +167,35 @@ class DataSynchronizer(
                         db.noteDao().markSyncStatus(toSync.id, SyncStatus.FAILED)
                     }
                 }
+
+                // Periodically check for note uploads that have been completed
+                // and see if there is data to fetch from them yet. Locking/run-once
+                // isn't as important here as this is a cheap operation as we're
+                // just pushing the request on to our main queue.
+                // TODO: Configure this timeout?
+                onTimeout(5_000) {
+                    for (note in db.noteDao().getAllByStatus(SyncStatus.UPLOADED)) {
+                        val req = connMgr
+                            .httpRequest("/profiles/${note.profileId}/notes/${note.id}/thoughts")
+                            .build()
+
+                        enqueue(req) { resp, body ->
+                            val decoded = decodeJson<NotesThoughtsEnvelope>(body)
+
+                            Log.d("nomem.DataSynchronizer", "Checked note ${note.id} for thought readiness. Status: ${decoded.status}")
+
+                            if (decoded.status == "complete") {
+                                // Stops us periodically polling this any longer.
+                                db.noteDao().markSyncStatus(note.id, SyncStatus.COMPLETED)
+
+                                for (thought in decoded.data) {
+                                    db.thoughtDao().insert(thought.toDao())
+                                }
+                                Log.i("nomem.DataSynchronizer", "Note ${note.id} has been processed by the server. Saved ${decoded.data.size} thoughts.")
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -193,5 +225,35 @@ class DataSynchronizer(
     @Serializable
     private data class ProfilesEnvelope(
         val data: List<ProfileDto> = emptyList()
+    )
+
+    @Serializable
+    private data class ThoughtDto(
+        val id: String,
+        val note_id: String,
+        val thought: String,
+        val is_todo: Boolean,
+        val due_date: String? = null,
+        val completed_at: String? = null,
+        val tags: List<String> = emptyList()
+    ) {
+        @OptIn(ExperimentalTime::class)
+        fun toDao() : Thought {
+            return Thought(
+                id,
+                note_id,
+                thought,
+                is_todo,
+                due_date?.let { Instant.parse(it).toEpochMilliseconds() },
+                completed_at?.let { Instant.parse(it).toEpochMilliseconds() },
+                tags.joinToString(","),
+            )
+        }
+    }
+
+    @Serializable
+    private data class NotesThoughtsEnvelope(
+        val status: String = "empty",
+        val data: List<ThoughtDto> = emptyList()
     )
 }
