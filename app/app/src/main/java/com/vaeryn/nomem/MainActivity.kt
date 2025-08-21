@@ -280,8 +280,7 @@ class MainActivity : ComponentActivity() {
             Spacer(Modifier.height(16.dp))
             LazyColumn {
                 items(thoughts, key = { it.id }) { t ->
-                    val date = Date(t.createdAt)
-                    Text("${dateFormat.format(date)} - ${t.text}")
+                    Text(t.thought)
                 }
             }
         }

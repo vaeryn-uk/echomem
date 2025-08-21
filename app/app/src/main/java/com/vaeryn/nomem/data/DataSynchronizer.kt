@@ -145,7 +145,7 @@ class DataSynchronizer(
                             throw IllegalStateException("File not found: ${toSync.filePath}")
                         }
 
-                        val body: RequestBody = file.asRequestBody("audio/mp3".toMediaTypeOrNull())
+                        val body: RequestBody = file.asRequestBody("audio/mp4".toMediaTypeOrNull())
                         val path = "/profiles/${toSync.profileId}/notes/${toSync.id}"
 
                         val req = connMgr.httpRequest(path).post(body).build()

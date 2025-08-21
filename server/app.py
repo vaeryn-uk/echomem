@@ -218,6 +218,11 @@ async def create_note(
                 Job.new(JobCmd.Transcribe, profile_id, note_id),
                 SERVER_DAEMON_TIMEOUT.get(),
             )
+        else:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Unsupported content type: {content_type}",
+            )
 
     note.update_meta(meta)
 
