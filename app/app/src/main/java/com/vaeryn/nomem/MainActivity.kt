@@ -68,6 +68,7 @@ class MainActivity : ComponentActivity() {
         ).build()
     }
     private val noteDao by lazy { db.noteDao() }
+    private val thoughtDao by lazy { db.thoughtDao() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -238,8 +239,51 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     fun NotesScreen() {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("Notes coming soon")
+        val thoughts by thoughtDao.getAll().collectAsState(initial = emptyList())
+        val dateFormat = remember { DateFormat.getDateTimeInstance() }
+        val state by connMgr.state.collectAsState()
+        val connected = state is ConnState.Connected
+        val profilesFlow = remember { db.profileDao().getAll() }
+
+        val serverName = prefs.getString(PrefKey.BOUND_SERVER_NAME)
+        val connStr = if (serverName != null && connected) {
+            "Connected: $serverName"
+        } else if (connMgr.hasNetwork()) {
+            "Searching for server..."
+        } else {
+            "Offline (no network)"
+        }
+
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    connStr,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Box(
+                    Modifier
+                        .size(16.dp)
+                        .clip(CircleShape)
+                        .background(if (connected) Color.Green else Color.Red)
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            ProfileSelect(
+                profilesFlow = profilesFlow,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(16.dp))
+            LazyColumn {
+                items(thoughts, key = { it.id }) { t ->
+                    val date = Date(t.createdAt)
+                    Text("${dateFormat.format(date)} - ${t.text}")
+                }
+            }
         }
     }
 

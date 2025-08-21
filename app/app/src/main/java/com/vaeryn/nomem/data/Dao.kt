@@ -85,4 +85,20 @@ interface ProfileDao {
 interface ThoughtDao {
     @Upsert
     suspend fun insert(thought: Thought)
+
+    data class ThoughtItem(
+        val id: String,
+        val text: String,
+        val createdAt: Long,
+    )
+
+    @Query(
+        """
+        SELECT thoughts.id AS id, thoughts.thought AS text, notes.createdAt AS createdAt
+        FROM thoughts
+        JOIN notes ON notes.id = thoughts.noteId
+        ORDER BY notes.createdAt DESC
+        """
+    )
+    fun getAll(): Flow<List<ThoughtItem>>
 }
