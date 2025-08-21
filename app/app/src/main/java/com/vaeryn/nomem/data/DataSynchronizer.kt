@@ -231,6 +231,7 @@ class DataSynchronizer(
     private data class ThoughtDto(
         val id: String,
         val note_id: String,
+        val profile_id: String,
         val thought: String,
         val is_todo: Boolean,
         val due_date: String? = null,
@@ -242,6 +243,7 @@ class DataSynchronizer(
             return Thought(
                 id,
                 note_id,
+                profile_id,
                 thought,
                 is_todo,
                 due_date?.let { Instant.parse(it).toEpochMilliseconds() },

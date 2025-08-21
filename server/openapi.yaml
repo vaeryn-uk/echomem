@@ -31,6 +31,10 @@ components:
           format: date-time
     Thought:
       type: object
+      properties:
+        profile_id:
+          type: string
+          description: Identifier of the profile that owns this thought.
     Thoughts:
       type: array
       items:

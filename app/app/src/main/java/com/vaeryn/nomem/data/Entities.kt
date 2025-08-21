@@ -41,6 +41,7 @@ data class Profile(
 data class Thought(
     @PrimaryKey val id: String,
     val noteId: String,
+    val profileId: String,
     val thought: String,
     val isTodo: Boolean,
     val dueDate: Long? = null,

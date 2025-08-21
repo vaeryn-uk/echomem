@@ -50,6 +50,10 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.asRequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
+import kotlinx.coroutines.flow.flowOf
+import androidx.compose.runtime.rememberCoroutineScope
 
 class MainActivity : ComponentActivity() {
 
@@ -65,7 +69,7 @@ class MainActivity : ComponentActivity() {
             applicationContext,
             AppDatabase::class.java,
             "nomem.db"
-        ).build()
+        ).fallbackToDestructiveMigration().build()
     }
     private val noteDao by lazy { db.noteDao() }
     private val thoughtDao by lazy { db.thoughtDao() }
@@ -149,7 +153,11 @@ class MainActivity : ComponentActivity() {
     @Composable
     fun RecordScreen() {
         val context = LocalContext.current
-        val notes by noteDao.getAll().collectAsState(initial = emptyList())
+        var profileId by remember { mutableStateOf(prefs.getString(PrefKey.PROFILE_ID)) }
+        val notesFlow = remember(profileId) {
+            profileId?.let { noteDao.getAllByProfile(it) } ?: flowOf(emptyList())
+        }
+        val notes by notesFlow.collectAsState(initial = emptyList())
         val dateFormat = remember { DateFormat.getDateTimeInstance() }
         val state by connMgr.state.collectAsState()
         val connected = state is ConnState.Connected
@@ -197,7 +205,8 @@ class MainActivity : ComponentActivity() {
             Spacer(Modifier.height(8.dp))
             ProfileSelect(
                 profilesFlow = profilesFlow,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
+                onProfileSelected = { id -> profileId = id }
             )
             Spacer(Modifier.height(16.dp))
             Button(
@@ -239,7 +248,11 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     fun NotesScreen() {
-        val thoughts by thoughtDao.getAll().collectAsState(initial = emptyList())
+        var profileId by remember { mutableStateOf(prefs.getString(PrefKey.PROFILE_ID)) }
+        val thoughtsFlow = remember(profileId) {
+            profileId?.let { thoughtDao.getAllByProfile(it) } ?: flowOf(emptyList())
+        }
+        val thoughts by thoughtsFlow.collectAsState(initial = emptyList())
         val dateFormat = remember { DateFormat.getDateTimeInstance() }
         val state by connMgr.state.collectAsState()
         val connected = state is ConnState.Connected
@@ -275,7 +288,8 @@ class MainActivity : ComponentActivity() {
             Spacer(Modifier.height(8.dp))
             ProfileSelect(
                 profilesFlow = profilesFlow,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
+                onProfileSelected = { id -> profileId = id }
             )
             Spacer(Modifier.height(16.dp))
             LazyColumn {
@@ -325,6 +339,67 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
+    fun ProfileSetupScreen(
+        profilesFlow: kotlinx.coroutines.flow.Flow<List<Profile>>,
+        onSelected: (String) -> Unit
+    ) {
+        val profiles by profilesFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+        var name by rememberSaveable { mutableStateOf("") }
+        val scope = rememberCoroutineScope()
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Text("Select or create a profile", style = MaterialTheme.typography.titleMedium)
+            ProfileSelect(
+                profilesFlow = profilesFlow,
+                modifier = Modifier.fillMaxWidth(),
+                onProfileSelected = { onSelected(it) },
+                label = "Profile"
+            )
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text("New profile name") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+            Button(
+                onClick = {
+                    scope.launch(Dispatchers.IO) {
+                        try {
+                            val client = connMgr.httpClient() ?: return@launch
+                            val body = "{\"name\":\"$name\"}".toRequestBody("application/json".toMediaType())
+                            val req = connMgr.httpRequest("/profiles").post(body).build()
+                            client.newCall(req).execute().use { resp ->
+                                if (resp.isSuccessful) {
+                                    val json = JSONObject(resp.body?.string() ?: "")
+                                    val id = json.getString("id")
+                                    val pname = json.getString("name")
+                                    db.profileDao().insert(Profile(id, pname))
+                                    prefs.saveStrings(mapOf(PrefKey.PROFILE_ID to id))
+                                    withContext(Dispatchers.Main) { onSelected(id) }
+                                } else {
+                                    Log.e("Nomem", "Failed to create profile: ${resp.code}")
+                                }
+                            }
+                        } catch (e: Exception) {
+                            Log.e("Nomem", "Error creating profile", e)
+                        }
+                    }
+                },
+                enabled = name.isNotBlank(),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Create")
+            }
+        }
+    }
+
+    @Composable
     fun MainTabs() {
         var selected by remember { mutableStateOf(0) }
         Scaffold(
@@ -364,11 +439,15 @@ class MainActivity : ComponentActivity() {
     @Composable
     fun AppRoot() {
         val state by connMgr.state.collectAsState()
+        var activeProfile by remember { mutableStateOf(prefs.getString(PrefKey.PROFILE_ID)) }
+        val profilesFlow = remember { db.profileDao().getAll() }
 
-        if (prefs.hasEverPaired()) {
-            MainTabs()
-        } else {
-            PairingScreen(state)
+        when {
+            !prefs.hasEverPaired() -> PairingScreen(state)
+            activeProfile == null -> ProfileSetupScreen(profilesFlow) {
+                activeProfile = it
+            }
+            else -> MainTabs()
         }
 
         if (state is ConnState.AwaitingApproval) {
@@ -401,12 +480,17 @@ class MainActivity : ComponentActivity() {
     fun ProfileSelect(
         profilesFlow: kotlinx.coroutines.flow.Flow<List<Profile>>,
         modifier: Modifier = Modifier,
-        label: String = "Profile"
+        label: String = "Profile",
+        onProfileSelected: ((String) -> Unit)? = null
     ) {
         val profiles by profilesFlow.collectAsStateWithLifecycle(initialValue = emptyList())
         var expanded by rememberSaveable { mutableStateOf(false) }
         var selected by remember {
             mutableStateOf(profiles.firstOrNull { p -> p.id == prefs.getString(PrefKey.PROFILE_ID)})
+        }
+
+        LaunchedEffect(profiles) {
+            selected = profiles.firstOrNull { p -> p.id == prefs.getString(PrefKey.PROFILE_ID) }
         }
 
         ExposedDropdownMenuBox(
@@ -434,8 +518,9 @@ class MainActivity : ComponentActivity() {
                     DropdownMenuItem(
                         text = { Text(p.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         onClick = {
-                            selected = profiles.firstOrNull { profile -> profile.id == p.id}
-                            prefs.saveStrings(mapOf(Pair(PrefKey.PROFILE_ID, p.id)))
+                            selected = profiles.firstOrNull { profile -> profile.id == p.id }
+                            prefs.saveStrings(mapOf(PrefKey.PROFILE_ID to p.id))
+                            onProfileSelected?.invoke(p.id)
                             expanded = false // select → close
                         }
                     )
