@@ -16,7 +16,7 @@ enum class SyncStatus {
     PENDING,
     PROGRESS,
     FAILED,
-    COMPLETE
+    UPLOADED,
 }
 
 @Entity(tableName = "notes")

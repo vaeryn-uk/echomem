@@ -5,7 +5,6 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
-import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -15,6 +14,46 @@ interface NoteDao {
 
     @Query("SELECT * FROM notes ORDER BY createdAt DESC")
     fun getAll(): Flow<List<Note>>
+
+    @Query("""
+        SELECT id FROM notes
+        WHERE syncStatus = 'PENDING'
+        ORDER BY createdAt ASC
+        LIMIT 1
+    """)
+    suspend fun findNextToSync(): String?
+
+    @Query("""
+        UPDATE notes
+        SET syncStatus = 'PROGRESS'
+        WHERE id = :id AND syncStatus = 'PENDING'
+    """)
+    suspend fun markInProgress(id: String): Int
+
+    @Query("""
+        UPDATE notes
+        SET syncStatus = :status
+        WHERE id = :id
+    """)
+    suspend fun markSyncStatus(id: String, status: SyncStatus)
+
+    @Query("SELECT * FROM notes WHERE id = :id")
+    suspend fun getById(id: String): Note?
+
+    @Query("SELECT COUNT(*) FROM notes WHERE syncStatus = 'PENDING'")
+    fun pendingCount(): Flow<Int>
+
+    @Transaction
+    suspend fun claimNextForSync(): Note? {
+        while (true) {
+            val id = findNextToSync() ?: return null
+            val updated = markInProgress(id)
+            if (updated == 1) {
+                return getById(id) // now has IN_PROGRESS status
+            }
+            // Lost the race; try again.
+        }
+    }
 }
 
 @Dao

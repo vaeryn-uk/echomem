@@ -1,7 +1,6 @@
 package com.vaeryn.nomem.network
 
 import android.content.Context
-import android.content.SharedPreferences
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.nsd.NsdManager
@@ -28,6 +27,8 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.DurationUnit
 import androidx.core.content.edit
+import com.vaeryn.nomem.AppPreferences
+import com.vaeryn.nomem.PrefKey
 import com.vaeryn.nomem.network.ConnState.*
 import com.vaeryn.nomem.network.ConnectionManager.CertResponse
 import kotlinx.coroutines.selects.onTimeout
@@ -92,7 +93,7 @@ sealed interface ConnState {
 
 class ConnectionManager(
     private val appContext: Context,
-    private val prefs: SharedPreferences,
+    private val prefs: AppPreferences,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
     private val cfg: Config = Config()
 ) : AutoCloseable {
@@ -120,16 +121,8 @@ class ConnectionManager(
         pairingApproval?.complete(false)
     }
 
-    fun hasEverPaired(): Boolean {
-        return prefs.getString(BOUND_SERVER_ID, null) != null && hasStoredCA()
-    }
-
-    fun getServerName(): String? {
-        return prefs.getString(BOUND_SERVER_NAME, null)
-    }
-
     fun unpair() {
-        clearCA()
+        prefs.clear(listOf(PrefKey.TRUSTED_CA))
         restart()
     }
 
@@ -221,11 +214,11 @@ class ConnectionManager(
 
                             // Store what the user has accepted immediately.
                             // Especially the server ID, which is immutable per install.
-                            prefs.edit {
-                                putString(KEY_CA, discovered.cert.pem)
-                                putString(BOUND_SERVER_ID, discovered.cert.serverId)
-                                putString(BOUND_SERVER_NAME, discovered.cert.serverName)
-                            }
+                            prefs.saveStrings(mapOf(
+                                Pair(PrefKey.TRUSTED_CA, discovered.cert.pem),
+                                Pair(PrefKey.BOUND_SERVER_ID, discovered.cert.serverId),
+                                Pair(PrefKey.BOUND_SERVER_NAME, discovered.cert.serverName),
+                            ))
 
                             setState(Verifying(discovered))
                         } else {
@@ -277,7 +270,7 @@ class ConnectionManager(
                             setState(
                                 AwaitingApproval(
                                     discovery,
-                                    !hasEverPaired(),
+                                    !prefs.hasEverPaired(),
                                     discovery.cert.userCode
                                 )
                             )
@@ -293,7 +286,7 @@ class ConnectionManager(
     fun baseUrl(): String? = lastValidConnection?.let { "https://${it.endpoint.host}:${it.endpoint.port}" }
 
     fun httpClient(): OkHttpClient? {
-        val pem = loadCA() ?: return null
+        val pem = prefs.getString(PrefKey.TRUSTED_CA) ?: return null
         return safeHttpsClient(pem)
     }
 
@@ -305,9 +298,6 @@ class ConnectionManager(
         return Request.Builder().url(base.removeSuffix("/") + "/" + path.removePrefix("/"))
     }
 
-    private val KEY_CA = "trusted_ca_pem"
-    private val BOUND_SERVER_ID = "bound_server_id"
-    private val BOUND_SERVER_NAME = "bound_server_name"
     private val CERT_ALT_NAME_PATTERN = "^urn:nomem:server:(.+)$".toRegex()
     private val MDNS_SERVICE_TYPE = "_http._tcp.local."
     private val MDNS_SERVICE_NAME = "nomem"
@@ -331,8 +321,6 @@ class ConnectionManager(
             .readTimeout(cfg.caCertTimeout.toJavaDuration())
             .build()
     }
-
-    private fun loadCA(): String? = prefs.getString(KEY_CA, null)
 
     private fun loadX509FromPem(pem: String?): X509Certificate? {
         if (pem == null) {
@@ -363,12 +351,6 @@ class ConnectionManager(
         val md = MessageDigest.getInstance("SHA-256")
         val dig = md.digest(cert.encoded)
         return dig.joinToString("") { "%02x".format(it) }
-    }
-
-    private fun hasStoredCA(): Boolean = loadCA() != null
-
-    private fun clearCA() {
-        prefs.edit { remove(KEY_CA) }
     }
 
     fun hasNetwork(): Boolean {
@@ -423,7 +405,7 @@ class ConnectionManager(
     }
 
     private fun fetchCaCertificate(endpoint: ResolvedEndpoint): DiscoveryResponse? {
-        val existingCAFingerprint = x509Fingerprint(loadX509FromPem(loadCA()))
+        val existingCAFingerprint = x509Fingerprint(loadX509FromPem(prefs.getString(PrefKey.TRUSTED_CA)))
 
         val url = "https://${endpoint.host}:${endpoint.port}/ca.pem?existing=" + (existingCAFingerprint ?: "")
         val req = Request.Builder().url(url).get().build()
@@ -526,7 +508,7 @@ class ConnectionManager(
         }
 
         // Check the server cert is generated for the server we're bound to (if any).
-        val existingId = prefs.getString(BOUND_SERVER_ID, null)
+        val existingId = prefs.getString(PrefKey.BOUND_SERVER_ID)
         if (existingId != null && discovery.cert.serverId != existingId) {
             Log.w(
                 "nomem.ConnectionManager",
@@ -596,7 +578,7 @@ class ConnectionManager(
     }
 
     private fun healthCheck(ep: ResolvedEndpoint): Boolean {
-        val pem = loadCA() ?: return false
+        val pem = prefs.getString(PrefKey.TRUSTED_CA) ?: return false
         val client = safeHttpsClient(pem)
 
         val url = "https://${ep.host}:${ep.port}/status"

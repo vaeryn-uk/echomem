@@ -59,6 +59,7 @@ class MainActivity : ComponentActivity() {
     private var startTime: Long = 0L
     private lateinit var connMgr: ConnectionManager
     private lateinit var dataSync: DataSynchronizer
+    private lateinit var prefs: AppPreferences
     private val db by lazy {
         Room.databaseBuilder(
             applicationContext,
@@ -67,17 +68,16 @@ class MainActivity : ComponentActivity() {
         ).build()
     }
     private val noteDao by lazy { db.noteDao() }
-    private val profileDao by lazy { db.profileDao() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val prefs = getSharedPreferences("conn", MODE_PRIVATE)
 
+        prefs = AppPreferences(getSharedPreferences("conn", MODE_PRIVATE))
         connMgr = ConnectionManager(applicationContext, prefs)
         connMgr.start()
 
-        dataSync = DataSynchronizer(db, connMgr, lifecycleScope)
+        dataSync = DataSynchronizer(db, connMgr, lifecycleScope, prefs)
         dataSync.start()
 
         setContent {
@@ -104,7 +104,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun stopRecording(profileId: String?) {
+    private fun stopRecording() {
         recorder?.run {
             try {
                 stop()
@@ -119,47 +119,29 @@ class MainActivity : ComponentActivity() {
         val createdAt = System.currentTimeMillis()
         val duration = (createdAt - startTime) / 1000f
         lifecycleScope.launch {
-            val baseUrl = connMgr.baseUrl()
-            val client = connMgr.httpClient()
-            if (profileId != null && baseUrl != null && client != null) {
-                uploadNote(client, baseUrl, profileId, noteId, file)
+            val profileId = prefs.getString(PrefKey.PROFILE_ID)
+            if (profileId == null) {
+                Log.w("Nomem", "Cannot save recording as no profile is active?")
+                return@launch
             }
+
             noteDao.insert(
                 Note(
                     id = noteId,
                     filePath = file.absolutePath,
                     createdAt = createdAt,
-                    profileId = profileId ?: "",
+                    profileId = profileId,
                     duration = duration
                 )
             )
 
-            Log.i("Nomem", "note recording $noteId stored")
+            Log.i("Nomem", "Note recording $noteId stored")
         }
     }
 
     override fun onDestroy() {
         connMgr.close()
         super.onDestroy()
-    }
-
-    private suspend fun uploadNote(
-        client: OkHttpClient,
-        baseUrl: String,
-        profileId: String,
-        noteId: String,
-        file: File
-    ) = withContext(Dispatchers.IO) {
-        try {
-            val endpoint = "${baseUrl.trimEnd('/')}/profiles/$profileId/notes/$noteId"
-            val request = Request.Builder()
-                .url(endpoint)
-                .post(file.asRequestBody("audio/mp4".toMediaType()))
-                .build()
-            client.newCall(request).execute().use { it.close() }
-        } catch (e: Exception) {
-            Log.e("MainActivity", "upload failed", e)
-        }
     }
 
     @OptIn(ExperimentalComposeUiApi::class)
@@ -171,9 +153,8 @@ class MainActivity : ComponentActivity() {
         val state by connMgr.state.collectAsState()
         val connected = state is ConnState.Connected
         val profilesFlow = remember { db.profileDao().getAll() }
-        var profileId by rememberSaveable { mutableStateOf<String?>(null) }
 
-        val serverName = connMgr.getServerName()
+        val serverName = prefs.getString(PrefKey.BOUND_SERVER_NAME)
         val connStr = if (serverName != null && connected) {
             "Connected: $serverName"
         } else if (connMgr.hasNetwork()) {
@@ -215,14 +196,12 @@ class MainActivity : ComponentActivity() {
             Spacer(Modifier.height(8.dp))
             ProfileSelect(
                 profilesFlow = profilesFlow,
-                selectedId = profileId,
-                onSelectedId = { profileId = it },
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(16.dp))
             Button(
                 onClick = {},
-                enabled = profileId != null,
+                enabled = prefs.hasString(PrefKey.PROFILE_ID),
                 modifier = Modifier
                     .fillMaxWidth()
                     .pointerInteropFilter { event ->
@@ -237,7 +216,7 @@ class MainActivity : ComponentActivity() {
                             }
 
                             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                                stopRecording(profileId)
+                                stopRecording()
                                 true
                             }
 
@@ -342,7 +321,8 @@ class MainActivity : ComponentActivity() {
     @Composable
     fun AppRoot() {
         val state by connMgr.state.collectAsState()
-        if (connMgr.hasEverPaired()) {
+
+        if (prefs.hasEverPaired()) {
             MainTabs()
         } else {
             PairingScreen(state)
@@ -377,14 +357,14 @@ class MainActivity : ComponentActivity() {
     @Composable
     fun ProfileSelect(
         profilesFlow: kotlinx.coroutines.flow.Flow<List<Profile>>,
-        selectedId: String?,
-        onSelectedId: (String) -> Unit,
         modifier: Modifier = Modifier,
         label: String = "Profile"
     ) {
         val profiles by profilesFlow.collectAsStateWithLifecycle(initialValue = emptyList())
         var expanded by rememberSaveable { mutableStateOf(false) }
-        val selected = profiles.firstOrNull { it.id == selectedId }
+        var selected by remember {
+            mutableStateOf(profiles.firstOrNull { p -> p.id == prefs.getString(PrefKey.PROFILE_ID)})
+        }
 
         ExposedDropdownMenuBox(
             expanded = expanded,
@@ -411,7 +391,8 @@ class MainActivity : ComponentActivity() {
                     DropdownMenuItem(
                         text = { Text(p.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         onClick = {
-                            onSelectedId(p.id)
+                            selected = profiles.firstOrNull { profile -> profile.id == p.id}
+                            prefs.saveStrings(mapOf(Pair(PrefKey.PROFILE_ID, p.id)))
                             expanded = false // select → close
                         }
                     )

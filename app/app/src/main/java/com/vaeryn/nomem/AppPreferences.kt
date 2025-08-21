@@ -1,0 +1,43 @@
+package com.vaeryn.nomem
+
+import android.content.SharedPreferences
+import androidx.core.content.edit
+
+enum class PrefKey(val key: String) {
+    TRUSTED_CA("trusted_ca_pem"),
+    BOUND_SERVER_ID("bound_server_id"),
+    BOUND_SERVER_NAME("bound_server_name"),
+    PROFILE_ID("profile_id"),
+}
+
+class AppPreferences(
+    private val prefs : SharedPreferences
+) {
+    fun hasString(key: PrefKey): Boolean {
+        return getString(key) != null
+    }
+
+    fun getString(key: PrefKey): String? {
+        return prefs.getString(key.key, null)
+    }
+
+    fun hasEverPaired() : Boolean {
+        return hasString(PrefKey.BOUND_SERVER_ID) && hasString(PrefKey.TRUSTED_CA)
+    }
+
+    fun saveStrings(values: Map<PrefKey, String?>) {
+        prefs.edit(commit = true) {
+            for (entry in values) {
+                putString(entry.key.key, entry.value)
+            }
+        }
+    }
+
+    fun clear(keys: List<PrefKey>) {
+        prefs.edit(commit = true) {
+            for (key in keys) {
+                remove(key.key)
+            }
+        }
+    }
+}
