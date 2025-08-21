@@ -85,4 +85,7 @@ interface ProfileDao {
 interface ThoughtDao {
     @Upsert
     suspend fun insert(thought: Thought)
+
+    @Query("SELECT * FROM thoughts")
+    fun getAll(): Flow<List<Thought>>
 }
