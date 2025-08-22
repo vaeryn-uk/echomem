@@ -1,0 +1,63 @@
+package com.vaeryn.nomem
+
+import android.content.Context
+import android.media.MediaRecorder
+import android.os.Build
+import android.util.Log
+import androidx.annotation.RequiresApi
+import com.vaeryn.nomem.data.Note
+import java.io.File
+import java.util.UUID
+
+class Recorder(
+    private val filesDir: File,
+    private val prefs: AppPreferences,
+    private val appContext: Context
+) {
+    interface Recording {
+        fun stop() : Note
+    }
+
+    @RequiresApi(Build.VERSION_CODES.S)
+    fun start(): Recording {
+        val noteId = UUID.randomUUID().toString()
+        val filename = "$noteId.m4a"
+        val file = File(filesDir, filename)
+        val startTime = System.currentTimeMillis()
+
+        Log.i("Nomem.Recorder", "Starting recording of note $noteId, file: $filename")
+
+        val recorder = MediaRecorder(appContext).apply {
+            setAudioSource(MediaRecorder.AudioSource.MIC)
+            setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            setOutputFile(file.absolutePath)
+            prepare()
+            start()
+        }
+
+        return object : Recording {
+            override fun stop(): Note {
+                recorder.run {
+                    try {
+                        stop()
+                    } catch (e: Exception) {
+                        Log.e("Nomem.Recorder", "Failed to stop media recorder", e)
+                    }
+                    release()
+                }
+
+                val createdAt = System.currentTimeMillis()
+                val duration = (createdAt - startTime) / 1000f
+
+                return Note(
+                    id = noteId,
+                    filePath = file.absolutePath,
+                    createdAt = createdAt,
+                    profileId = prefs.requireString(PrefKey.PROFILE_ID),
+                    duration = duration,
+                )
+            }
+        }
+    }
+}

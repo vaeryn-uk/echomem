@@ -21,6 +21,11 @@ class AppPreferences(
         return prefs.getString(key.key, null)
     }
 
+    fun requireString(key: PrefKey): String {
+        return prefs.getString(key.key, null)
+            ?: throw RuntimeException("Cannot get ${key.key} as string as it is not set")
+    }
+
     fun hasEverPaired() : Boolean {
         return hasString(PrefKey.BOUND_SERVER_ID) && hasString(PrefKey.TRUSTED_CA)
     }

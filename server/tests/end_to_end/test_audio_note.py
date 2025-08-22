@@ -60,6 +60,7 @@ def test_audio_note_end_to_end(nomem_server, sample_audio, test_timeout):
     thoughts_resp.raise_for_status()
     thoughts = thoughts_resp.json().get("data", [])
     assert len(thoughts) > 0, "no todos were extracted"
+    assert all(t.get("profile_id") == profile_id for t in thoughts)
 
     # ensure at least one non-todo thought exists for the profile now
     thoughts_resp = requests.get(
@@ -68,3 +69,4 @@ def test_audio_note_end_to_end(nomem_server, sample_audio, test_timeout):
     thoughts_resp.raise_for_status()
     thoughts = thoughts_resp.json().get("data", [])
     assert len(thoughts) > 0, "no non-todo thoughts were extracted"
+    assert all(t.get("profile_id") == profile_id for t in thoughts)

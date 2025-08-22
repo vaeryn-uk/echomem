@@ -149,7 +149,7 @@ class Profile:
     ):
         """Return thoughts with optional filtering and total count."""
         with self.read_from_db() as dbh:
-            return dbh.list_thoughts(
+            thoughts, total = dbh.list_thoughts(
                 limit,
                 offset,
                 todos=todos,
@@ -158,6 +158,11 @@ class Profile:
                 order=order,
                 note_id=note_id,
             )
+
+        for t in thoughts:
+            t["profile_id"] = self.id
+
+        return thoughts, total
 
     def is_valid(self):
         return self.meta_path().exists()

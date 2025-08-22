@@ -1,6 +1,8 @@
 package com.vaeryn.nomem.data
 
 import android.util.Log
+import com.vaeryn.nomem.AppPreferences
+import com.vaeryn.nomem.PrefKey
 import com.vaeryn.nomem.network.ConnState
 import com.vaeryn.nomem.network.ConnectionManager
 import kotlinx.coroutines.CoroutineScope
@@ -18,13 +20,17 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.produceIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.asRequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import org.json.JSONObject
 import java.io.File
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
@@ -37,6 +43,7 @@ class DataSynchronizer(
     private val db: AppDatabase,
     private val connMgr: ConnectionManager,
     private val scope: CoroutineScope,
+    private val prefs: AppPreferences,
 ) {
     private var job: Job? = null
 
@@ -80,6 +87,32 @@ class DataSynchronizer(
             }
 
             db.profileDao().replaceAll(profiles)
+        }
+    }
+
+    suspend fun createProfile(name: String) = withContext(Dispatchers.IO) {
+        val body = "{\"name\":\"$name\"}".toRequestBody("application/json".toMediaType())
+        val req = connMgr.httpRequest("/profiles").post(body).build()
+        val client = connMgr.httpClient() ?: throw RuntimeException("Cannot create profile as not connected/no client")
+
+        client.newCall(req).execute().use { resp ->
+            if (resp.isSuccessful) {
+                // Save the result immediately so we can use the profile.
+                val json = JSONObject(resp.body?.string() ?: "")
+                val id = json.getString("id")
+                val pname = json.getString("name")
+
+                db.profileDao().insert(Profile(id, pname))
+                prefs.saveStrings(mapOf(PrefKey.PROFILE_ID to id))
+
+                syncProfiles()
+
+                Log.i("Nomem.DataSynchronizer", "Successfully created new profile $name ($id)")
+            } else {
+                val exc = RuntimeException("Failed to create profile: HTTP ${resp.code} ${resp.message}")
+                Log.e("Nomem.DataSynchronizer", "Unsuccessful result from profile creation", exc)
+                throw exc
+            }
         }
     }
 
@@ -231,6 +264,7 @@ class DataSynchronizer(
     private data class ThoughtDto(
         val id: String,
         val note_id: String,
+        val profile_id: String,
         val thought: String,
         val is_todo: Boolean,
         val due_date: String? = null,
@@ -242,6 +276,7 @@ class DataSynchronizer(
             return Thought(
                 id,
                 note_id,
+                profile_id,
                 thought,
                 is_todo,
                 due_date?.let { Instant.parse(it).toEpochMilliseconds() },

@@ -16,6 +16,9 @@ interface NoteDao {
     @Query("SELECT * FROM notes ORDER BY createdAt DESC")
     fun getAll(): Flow<List<Note>>
 
+    @Query("SELECT * FROM notes WHERE profileId = :profileId ORDER BY createdAt DESC")
+    fun getAllByProfile(profileId: String): Flow<List<Note>>
+
     @Query("SELECT * FROM notes WHERE id = :id")
     suspend fun getById(id: String): Note?
 
@@ -86,6 +89,6 @@ interface ThoughtDao {
     @Upsert
     suspend fun insert(thought: Thought)
 
-    @Query("SELECT * FROM thoughts")
-    fun getAll(): Flow<List<Thought>>
+    @Query("SELECT * FROM thoughts WHERE profileId = :profileId")
+    fun getAllByProfile(profileId: String): Flow<List<Thought>>
 }
