@@ -12,7 +12,7 @@ android {
 
     defaultConfig {
         applicationId = "com.vaeryn.nomem"
-        minSdk = 24
+        minSdk = 25
         targetSdk = 36
         versionCode = 1
         versionName = "1.0"
@@ -56,6 +56,7 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.jmdns)
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.androidx.compose.material.core)
     ksp(libs.androidx.room.compiler)
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)
