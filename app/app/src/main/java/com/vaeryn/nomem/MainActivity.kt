@@ -50,33 +50,24 @@ import kotlinx.coroutines.flow.flowOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.input.TextFieldValue
+import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 
+@AndroidEntryPoint
 @RequiresApi(Build.VERSION_CODES.S)
 class MainActivity : ComponentActivity() {
-    private lateinit var connMgr: ConnectionManager
-    private lateinit var dataSync: DataSynchronizer
-    private lateinit var prefs: AppPreferences
     private lateinit var recorder: Recorder
-    private val db by lazy {
-        Room.databaseBuilder(
-            applicationContext,
-            AppDatabase::class.java,
-            "nomem.db"
-        ).fallbackToDestructiveMigration(true).build()
-    }
+    @Inject lateinit var db: AppDatabase
+    @Inject lateinit var prefs: AppPreferences
+    @Inject lateinit var connMgr: ConnectionManager
+    @Inject lateinit var dataSync: DataSynchronizer
     private val noteDao by lazy { db.noteDao() }
     private val thoughtDao by lazy { db.thoughtDao() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-
-        prefs = AppPreferences(getSharedPreferences("conn", MODE_PRIVATE))
-
-        connMgr = ConnectionManager(applicationContext, prefs)
         connMgr.start()
-
-        dataSync = DataSynchronizer(db, connMgr, lifecycleScope, prefs)
         dataSync.start()
 
         recorder = Recorder(filesDir, prefs, applicationContext)
@@ -150,10 +141,7 @@ class MainActivity : ComponentActivity() {
                 )
             }
             Spacer(Modifier.height(8.dp))
-            ProfileSelect(
-                profilesFlow = profilesFlow,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            ProfileSelect()
             Spacer(Modifier.height(16.dp))
             Button(
                 onClick = {
@@ -194,7 +182,6 @@ class MainActivity : ComponentActivity() {
             profileId?.let { thoughtDao.getAllByProfile(it) } ?: flowOf(emptyList())
         }
         val thoughts by thoughtsFlow.collectAsState(initial = emptyList())
-        val dateFormat = remember { DateFormat.getDateTimeInstance() }
         val state by connMgr.state.collectAsState()
         val connected = state is ConnState.Connected
         val profilesFlow = remember { db.profileDao().getAll() }
@@ -228,8 +215,6 @@ class MainActivity : ComponentActivity() {
             }
             Spacer(Modifier.height(8.dp))
             ProfileSelect(
-                profilesFlow = profilesFlow,
-                modifier = Modifier.fillMaxWidth(),
                 onProfileSelected = { profileId = prefs.getString(PrefKey.PROFILE_ID) }
             )
             Spacer(Modifier.height(16.dp))
@@ -249,7 +234,7 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    fun PairingScreen(state: ConnState) {
+    fun PairingScreen() {
         Scaffold { inner ->
             Box(
                 modifier = Modifier
@@ -279,7 +264,7 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
-            }
+        }
     }
 
     @Composable
@@ -305,8 +290,6 @@ class MainActivity : ComponentActivity() {
                         textAlign = TextAlign.Center
                     )
                     ProfileSelect(
-                        profilesFlow = profilesFlow,
-                        modifier = Modifier.fillMaxWidth(),
                         onProfileSelected = { onSelected(prefs.requireString(PrefKey.PROFILE_ID)) },
                         label = "Profile"
                     )
@@ -365,7 +348,7 @@ class MainActivity : ComponentActivity() {
         val profilesFlow = remember { db.profileDao().getAll() }
 
         when {
-            !prefs.hasEverPaired() -> PairingScreen(state)
+            !prefs.hasEverPaired() -> PairingScreen()
             activeProfile == null -> ProfileSetupScreen(profilesFlow) {
                 activeProfile = it
             }
@@ -392,131 +375,6 @@ class MainActivity : ComponentActivity() {
                 },
                 dismissButton = {
                     TextButton(onClick = { connMgr.rejectPairing() }) { Text("Reject") }
-                }
-            )
-        }
-    }
-
-    @OptIn(ExperimentalMaterial3Api::class)
-    @Composable
-    fun ProfileSelect(
-        profilesFlow: kotlinx.coroutines.flow.Flow<List<Profile>>,
-        modifier: Modifier = Modifier,
-        label: String = "Profile",
-        onProfileSelected: (() -> Unit)? = null
-    ) {
-        val profiles by profilesFlow.collectAsStateWithLifecycle(initialValue = emptyList())
-        var expanded by rememberSaveable { mutableStateOf(false) }
-        var selected by remember {
-            mutableStateOf(profiles.firstOrNull { p -> p.id == prefs.getString(PrefKey.PROFILE_ID)})
-        }
-        var createDialogState by remember { mutableStateOf("hidden") }
-
-        LaunchedEffect(profiles) {
-            selected = profiles.firstOrNull { p -> p.id == prefs.getString(PrefKey.PROFILE_ID) }
-        }
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp), // spacing between
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            ExposedDropdownMenuBox(
-                expanded = expanded,
-                onExpandedChange = { expanded = !expanded }, // click toggles open/close
-                modifier = Modifier.weight(1f) // take remaining width
-            ) {
-                TextField(
-                    readOnly = true,
-                    value = selected?.name ?: "Select profile",
-                    onValueChange = {},
-                    label = { Text(label) },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
-                    modifier = Modifier
-                        .menuAnchor()
-                        .fillMaxWidth(),
-                    singleLine = true
-                )
-
-                ExposedDropdownMenu(
-                    expanded = expanded,
-                    onDismissRequest = { expanded = false } // tap outside → close
-                ) {
-                    DropdownMenuItem(
-                        text = { Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp), // spacing between
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = "Add")
-                            Text("Create new")
-                        } },
-                        onClick = {createDialogState = "shown" }
-                    )
-
-                    profiles.forEach { p ->
-                        DropdownMenuItem(
-                            text = { Text(p.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            onClick = {
-                                selected = profiles.firstOrNull { profile -> profile.id == p.id }
-                                prefs.saveStrings(mapOf(PrefKey.PROFILE_ID to p.id))
-                                onProfileSelected?.invoke()
-                                expanded = false // select → close
-                            }
-                        )
-                    }
-                }
-            }
-        }
-
-        var text by remember { mutableStateOf("") }
-        val scope = rememberCoroutineScope()
-
-        if (createDialogState != "hidden") {
-            AlertDialog(
-                onDismissRequest = { createDialogState = "hidden" },
-                confirmButton = {
-                    TextButton(onClick = {
-                        if (!text.isBlank()) {
-                            createDialogState = "pending"
-                            scope.launch {
-                                try {
-                                    dataSync.createProfile(text)
-                                    Toast.makeText(applicationContext, "New profile created", Toast.LENGTH_SHORT).show()
-                                    onProfileSelected?.invoke()
-                                    createDialogState = "hidden"
-                                    expanded = false
-                                } catch (e: Exception) {
-                                    Log.e("Nomem", "Failed to create profile", e)
-                                    Toast.makeText(applicationContext, "Could not create profile", Toast.LENGTH_SHORT).show()
-                                    text = ""
-                                }
-                            }
-                        }
-                    }) { Text("Create") }
-                },
-                dismissButton = {
-                    TextButton(onClick = { createDialogState = "hidden" }) { Text("Cancel") }
-                },
-                title = { Text("Create new profile") },
-                text = {
-                    if (createDialogState == "shown") {
-                        OutlinedTextField(
-                            value = text,
-                            onValueChange = { text = it },
-                            placeholder = { Text("Profile name") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    } else {
-                        Row(
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(48.dp),
-                                strokeWidth = 4.dp,
-                            )
-                        }
-                    }
                 }
             )
         }

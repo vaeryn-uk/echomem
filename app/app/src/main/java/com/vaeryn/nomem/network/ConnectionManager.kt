@@ -46,6 +46,7 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
+import javax.inject.Inject
 import javax.jmdns.JmDNS
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLContext
@@ -91,10 +92,10 @@ sealed interface ConnState {
     object DiscoveryFailed : ConnState
 }
 
-class ConnectionManager(
+class ConnectionManager @Inject constructor(
     private val appContext: Context,
     private val prefs: AppPreferences,
-    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    private val scope: CoroutineScope,
     private val cfg: Config = Config()
 ) : AutoCloseable {
 

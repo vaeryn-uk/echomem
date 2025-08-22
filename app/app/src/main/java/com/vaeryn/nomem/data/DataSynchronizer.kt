@@ -2,11 +2,11 @@ package com.vaeryn.nomem.data
 
 import android.util.Log
 import com.vaeryn.nomem.AppPreferences
+import com.vaeryn.nomem.JsonUtil.decodeJson
 import com.vaeryn.nomem.PrefKey
 import com.vaeryn.nomem.network.ConnState
 import com.vaeryn.nomem.network.ConnectionManager
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.serialization.json.Json
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.selects.onTimeout
@@ -32,6 +32,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import org.json.JSONObject
 import java.io.File
+import javax.inject.Inject
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
 import kotlin.time.TimeSource
@@ -39,7 +40,7 @@ import kotlin.time.TimeSource
 open class SynchronizationException(message: String, cause: Throwable? = null) : RuntimeException(message, cause)
 class QueueFullException : SynchronizationException("Synchronization queue is full")
 
-class DataSynchronizer(
+class DataSynchronizer @Inject constructor(
     private val db: AppDatabase,
     private val connMgr: ConnectionManager,
     private val scope: CoroutineScope,
@@ -230,22 +231,6 @@ class DataSynchronizer(
                     }
                 }
             }
-        }
-    }
-
-    private inline fun <reified E> decodeJson(s: String) : E {
-        if (s == "") {
-            throw SynchronizationException("Empty response body")
-        }
-
-        val json = Json {
-            ignoreUnknownKeys = true // permissive decoding.
-        }
-
-        try {
-            return json.decodeFromString<E>(s)
-        } catch (e: Exception) {
-            throw SynchronizationException("Failed to decode JSON", e)
         }
     }
 
