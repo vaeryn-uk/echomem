@@ -52,6 +52,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.vaeryn.echomem.core.Recorder
+import com.vaeryn.echomem.data.AppDatabase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -76,6 +77,7 @@ import kotlin.time.DurationUnit
 @RequiresApi(Build.VERSION_CODES.S)
 class AudioRecordingViewModel @Inject constructor(
     private val recorder: Recorder,
+    private val db: AppDatabase,
 ) : ViewModel() {
     private var recording : Recorder.Recording? = null
 
@@ -115,7 +117,12 @@ class AudioRecordingViewModel @Inject constructor(
         }
     }
     fun stop() {
-        recording?.stop()
+        recording?.stop()?.let { note ->
+            viewModelScope.launch {
+                db.noteDao().insert(note)
+            }
+        }
+
         recording = null
         _isRecording.value = false
         tickerJob?.cancel()
