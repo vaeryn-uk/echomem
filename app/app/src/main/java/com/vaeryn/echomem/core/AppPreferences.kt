@@ -2,6 +2,10 @@ package com.vaeryn.echomem.core
 
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.callbackFlow
 import javax.inject.Inject
 import kotlin.collections.iterator
 
@@ -19,6 +23,9 @@ class AppPreferences @Inject constructor(
         return getString(key) != null
     }
 
+    private val _profileId = MutableStateFlow(getString(PrefKey.PROFILE_ID))
+    val profileId: StateFlow<String?> = _profileId
+
     fun getString(key: PrefKey): String? {
         return prefs.getString(key.key, null)
     }
@@ -35,6 +42,9 @@ class AppPreferences @Inject constructor(
     fun saveStrings(values: Map<PrefKey, String?>) {
         prefs.edit(commit = true) {
             for (entry in values) {
+                if (entry.key == PrefKey.PROFILE_ID) {
+                    _profileId.value = entry.value
+                }
                 putString(entry.key.key, entry.value)
             }
         }

@@ -47,6 +47,7 @@ import com.vaeryn.echomem.feature.AudioRecording
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.Flow
 import com.vaeryn.echomem.data.SyncStatus
+import kotlinx.coroutines.flow.callbackFlow
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -84,11 +85,12 @@ class MainActivity : ComponentActivity() {
     @OptIn(ExperimentalComposeUiApi::class)
     @Composable
     fun RecordScreen() {
-        var profileId by remember { mutableStateOf(prefs.getString(PrefKey.PROFILE_ID)) }
+        val profileId by prefs.profileId.collectAsState()
         val notesFlow = remember(profileId) {
             profileId?.let { noteDao.getAllByProfile(it) } ?: flowOf(emptyList())
         }
         val notes by notesFlow.collectAsState(initial = emptyList())
+        Log.d("echomem", "${notes.size} total notes for $profileId")
         val awaiting = notes.count { it.syncStatus == SyncStatus.PENDING }
         val uploading = notes.count { it.syncStatus == SyncStatus.PROGRESS }
         val processing = notes.count { it.syncStatus == SyncStatus.UPLOADED }
@@ -126,10 +128,19 @@ class MainActivity : ComponentActivity() {
             ProfileSelect()
             Spacer(Modifier.height(16.dp))
             AudioRecording()
-            Spacer(Modifier.height(16.dp))
-            if (awaiting + uploading + processing > 0) {
-                Text("$awaiting awaiting upload, $uploading uploading, $processing processing")
+            Spacer(Modifier.weight(1.0f))
+
+            val text = if (awaiting + uploading + processing > 0) {
+                "$awaiting pending, $uploading uploading, $processing processing"
+            } else {
+                "No uploads pending"
             }
+
+            Text(
+                modifier = Modifier.fillMaxWidth(),
+                text = text,
+                textAlign = TextAlign.Center,
+            )
         }
     }
 
