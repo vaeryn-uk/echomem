@@ -72,4 +72,6 @@ dependencies {
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
     implementation(libs.hilt.navigation.compose)
+    implementation(libs.androidx.material.icons.core)   // check Compose version
+    implementation(libs.material.icons.extended)
 }

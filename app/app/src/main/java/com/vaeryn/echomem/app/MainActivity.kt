@@ -45,6 +45,7 @@ import com.vaeryn.echomem.core.AppPreferences
 import com.vaeryn.echomem.core.PrefKey
 import com.vaeryn.echomem.feature.ProfileSelect
 import com.vaeryn.echomem.core.Recorder
+import com.vaeryn.echomem.feature.AudioRecording
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
@@ -52,7 +53,7 @@ import javax.inject.Inject
 @AndroidEntryPoint
 @RequiresApi(Build.VERSION_CODES.S)
 class MainActivity : ComponentActivity() {
-    private lateinit var recorder: Recorder
+    @Inject lateinit var recorder: Recorder
     @Inject lateinit var db: AppDatabase
     @Inject lateinit var prefs: AppPreferences
     @Inject lateinit var connMgr: ConnectionManager
@@ -84,7 +85,6 @@ class MainActivity : ComponentActivity() {
     @OptIn(ExperimentalComposeUiApi::class)
     @Composable
     fun RecordScreen() {
-        val context = LocalContext.current
         var profileId by remember { mutableStateOf(prefs.getString(PrefKey.PROFILE_ID)) }
         val notesFlow = remember(profileId) {
             profileId?.let { noteDao.getAllByProfile(it) } ?: flowOf(emptyList())
@@ -93,7 +93,6 @@ class MainActivity : ComponentActivity() {
         val dateFormat = remember { DateFormat.getDateTimeInstance() }
         val state by connMgr.state.collectAsState()
         val connected = state is ConnState.Connected
-        val profilesFlow = remember { db.profileDao().getAll() }
 
         val serverName = prefs.getString(PrefKey.BOUND_SERVER_NAME)
         val connStr = if (serverName != null && connected) {
@@ -103,20 +102,6 @@ class MainActivity : ComponentActivity() {
         } else {
             "Offline (no network)"
         }
-
-        var recording: Recorder.Recording? = null
-
-        val permission = Manifest.permission.RECORD_AUDIO
-        var hasPermission by remember {
-            mutableStateOf(
-                ContextCompat.checkSelfPermission(context, permission) ==
-                        PackageManager.PERMISSION_GRANTED
-            )
-        }
-        val permissionLauncher =
-            rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-                hasPermission = it
-            }
 
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
@@ -139,28 +124,7 @@ class MainActivity : ComponentActivity() {
             Spacer(Modifier.height(8.dp))
             ProfileSelect()
             Spacer(Modifier.height(16.dp))
-            Button(
-                onClick = {
-                    if (recording == null) {
-                        if (!hasPermission) {
-                            permissionLauncher.launch(permission)
-                        } else {
-                            recording = recorder.start()
-                        }
-                    } else {
-                        recording.stop().let { note ->
-                            lifecycleScope.launch (Dispatchers.IO) {
-                                db.noteDao().insert(note)
-                                Log.i("EchoMem", "Note recording ${note.id} stored")
-                            }
-                        }
-                    }
-                },
-                enabled = prefs.hasString(PrefKey.PROFILE_ID),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(if (recording == null) "Press to record" else "Stop recording")
-            }
+            AudioRecording()
             Spacer(Modifier.height(16.dp))
             LazyColumn {
                 items(notes) { note ->

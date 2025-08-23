@@ -7,6 +7,7 @@ import com.vaeryn.echomem.core.AppPreferences
 import com.vaeryn.echomem.data.AppDatabase
 import com.vaeryn.echomem.data.DataSynchronizer
 import com.vaeryn.echomem.core.ConnectionManager
+import com.vaeryn.echomem.core.Recorder
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -15,6 +16,7 @@ import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import java.io.File
 import javax.inject.Qualifier
 import javax.inject.Singleton
 
@@ -73,4 +75,11 @@ object Dependencies {
         @ApplicationScope scope: CoroutineScope
     ): DataSynchronizer =
         DataSynchronizer(db, connMgr, scope, prefs)
+
+    @Provides
+    @Singleton
+    fun provideRecorder(
+        prefs: AppPreferences,
+        @ApplicationContext ctx: Context,
+    ) : Recorder = Recorder(ctx.filesDir, prefs, ctx)
 }

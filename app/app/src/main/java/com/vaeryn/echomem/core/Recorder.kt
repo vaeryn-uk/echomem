@@ -9,6 +9,9 @@ import com.vaeryn.echomem.data.Note
 import java.io.File
 import java.util.UUID
 import javax.inject.Inject
+import kotlin.time.Duration
+import kotlin.time.DurationUnit
+import kotlin.time.toDuration
 
 class Recorder @Inject constructor(
     private val filesDir: File,
@@ -17,6 +20,8 @@ class Recorder @Inject constructor(
 ) {
     interface Recording {
         fun stop() : Note
+        fun duration() : Duration
+        fun maxAmplitude() : Int
     }
 
     @RequiresApi(Build.VERSION_CODES.S)
@@ -38,6 +43,12 @@ class Recorder @Inject constructor(
         }
 
         return object : Recording {
+            override fun duration(): Duration {
+                return (System.currentTimeMillis() - startTime).toDuration(DurationUnit.MILLISECONDS)
+            }
+
+            override fun maxAmplitude(): Int = recorder.maxAmplitude
+
             override fun stop(): Note {
                 recorder.run {
                     try {
