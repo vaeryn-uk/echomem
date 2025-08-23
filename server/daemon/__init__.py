@@ -44,7 +44,7 @@ def ensure_daemon(timeout: float) -> None:
         pass
 
     # spawn daemon in same working directory
-    _daemon_proc = subprocess.Popen(["nomem-daemon"])
+    _daemon_proc = subprocess.Popen(["echomem-daemon"])
 
     # wait a moment for daemon to come up
     for _ in range(10):

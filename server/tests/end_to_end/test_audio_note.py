@@ -7,8 +7,8 @@ from server.tests import utils
 
 
 @utils.require_local_ollama
-def test_audio_note_end_to_end(nomem_server, sample_audio, test_timeout):
-    base_url = nomem_server
+def test_audio_note_end_to_end(echomem_server, sample_audio, test_timeout):
+    base_url = echomem_server
     auth = ("user", "pass")
 
     # create profile

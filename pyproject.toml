@@ -1,7 +1,7 @@
 [project]
-name = "nomem"
+name = "echomem"
 version = "0.1.0"
-description = "Add your description here"
+description = "AI assisted notes & organization"
 requires-python = ">=3.13"
 dependencies = [
     "faster-whisper",
@@ -38,8 +38,8 @@ uv run ruff check --fix server
 package = true
 
 [project.scripts]
-nomem-server = "server.app:main"
-nomem-daemon = "server.daemon.app:main"
+echomem-server = "server.app:main"
+echomem-daemon = "server.daemon.app:main"
 
 [tool.setuptools.packages.find]
 include = ["server*"]

@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
-  title: Nomem Backend
+  title: EchoMem Backend
   version: 1.0.0
-  description: API for core storage, access & processing of notes in the nomem project.
+  description: API for core storage, access & processing of notes in the EchoMem project.
 servers:
   - url: https://api.example.com
     description: Production server
@@ -112,7 +112,7 @@ components:
 paths:
   /status:
     get:
-      description: Shows status information about the running nomem server
+      description: Shows status information about the running EchoMem server
       responses:
         '200':
           content:

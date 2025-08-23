@@ -1,13 +1,13 @@
-"""Configuration system for nomem.
+"""Configuration system for echomem.
 
 Configuration values can come from the command line, environment variables,
-and an optional ``nomem.config.yaml`` file in the current working directory. Values
+and an optional ``echomem.config.yaml`` file in the current working directory. Values
 are namespaced using dotted keys (e.g. ``transcription.model``) and resolved
 with the following precedence:
 
 1. Command line arguments (``--transcription.model=small``)
-2. Environment variables prefixed with ``NOMEM_`` (``NOMEM_TRANSCRIPTION_MODEL=small``)
-3. ``nomem.config.yaml`` file using nested dictionaries
+2. Environment variables prefixed with ``ECHOMEM_`` (``ECHOMEM_TRANSCRIPTION_MODEL=small``)
+3. ``echomem.config.yaml`` file using nested dictionaries
 4. Default value supplied when declaring the variable
 
 Each configuration variable is declared as a ``ConfigVar`` at module level and
@@ -75,7 +75,7 @@ class ConfigVar[T]:
 
     @property
     def env_name(self) -> str | None:
-        return f"NOMEM_{self.name.upper().replace('.', '_')}"
+        return f"ECHOMEM_{self.name.upper().replace('.', '_')}"
 
     @property
     def cli_arg_name(self) -> str | None:
@@ -97,7 +97,7 @@ class _Manager:
 
     # ---- loading helpers -------------------------------------------------
     def _load_yaml(self) -> dict[str, Any]:
-        path = Path("nomem.config.yaml")
+        path = Path("echomem.config.yaml")
         if path.is_file():
             with path.open("r", encoding="utf-8") as fh:
                 return yaml.safe_load(fh) or {}
@@ -199,7 +199,7 @@ def resolved_dict() -> dict:
         }
     return config
 
-def write_to_file(var : ConfigVar[T], value: T, path: str = "nomem.config.yaml") -> None:
+def write_to_file(var : ConfigVar[T], value: T, path: str = "echomem.config.yaml") -> None:
     # Load existing YAML if it exists
     if os.path.exists(path):
         with open(path, "r") as f:
@@ -335,9 +335,9 @@ DAEMON_LOG_FREQUENCY = ConfigVar[int](
 LOG_FILE = ConfigVar[Path](
     "logging.file",
     process_fn=lambda x: Path(x).resolve() if x else None,
-    default="nomem.log",
+    default="echomem.log",
     type=str,
-    help="Where the nomem logs are written to. Relative to current working directory.",
+    help="Where the EchoMem logs are written to. Relative to current working directory.",
 )
 
 LOG_LEVEL = ConfigVar[str](
@@ -345,7 +345,7 @@ LOG_LEVEL = ConfigVar[str](
     default=logging.getLevelName(logging.INFO),
     choices=list(logging.getLevelNamesMapping().keys()),
     type=str,
-    help="Log level for nomem",
+    help="Log level for EchoMem",
 )
 
 SERVER_HOST = ConfigVar[str](

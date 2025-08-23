@@ -28,7 +28,7 @@ def init_logging(component: str) -> None:
 
     # Common format
     formatter = logging.Formatter(
-        f"%(asctime)s [nomem.{component}] [%(levelname)s] %(name)s: %(message)s"
+        f"%(asctime)s [EchoMem.{component}] [%(levelname)s] %(name)s: %(message)s"
     )
     file_handler.setFormatter(formatter)
     console_handler.setFormatter(formatter)
@@ -38,4 +38,4 @@ def init_logging(component: str) -> None:
     root_logger.addHandler(file_handler)
     root_logger.addHandler(console_handler)
 
-    root_logger.info(f"nomem logging initialized: {log_path}, level {LOG_LEVEL.get()}")
+    root_logger.info(f"EchoMem logging initialized: {log_path}, level {LOG_LEVEL.get()}")

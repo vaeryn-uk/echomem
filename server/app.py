@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HTTP API server for nomem."""
+"""HTTP API server for echmem."""
 
 from __future__ import annotations
 
@@ -52,7 +52,7 @@ def _init_mdns() -> None:
 
     global _mdns
 
-    host = f"{SERVER_NAME.get()}.nomem"
+    host = f"{SERVER_NAME.get()}.echomem"
     if not host:
         return
 
@@ -113,7 +113,7 @@ def get_ca_cert(request: Request) -> Response:
             logging.info(f"A certificate request has been made with an fingerprint mismatch. Request: {request_fp}, Server: {ca_fingerprint()}")
 
         display_info(
-            f"nomem security",
+            f"EchoMem security",
             f"A client has requested new certificate details{os.linesep}{os.linesep}Verification code: {details['code']}"
         )
 
@@ -320,7 +320,7 @@ def _init_https() -> Tuple[Optional[str], Optional[str]]:
         logging.info("HTTPS is disabled. Server will not be available over HTTPS.")
         return None, None
 
-    cn = f"{SERVER_NAME.get()}.nomem.local"
+    cn = f"{SERVER_NAME.get()}.echomem.local"
 
     init_ca(cn, SERVER_ID.get(), SERVER_CA_EXPIRY_DAYS.get())
 
@@ -335,7 +335,7 @@ def _init_https() -> Tuple[Optional[str], Optional[str]]:
 def _init_server_identity():
     if not SERVER_NAME.get():
         name = prompt_for_input(
-            "Enter a name for this nomem server (e.g., 'myhome')",
+            "Enter a name for this EchoMem server (e.g., 'myhome')",
         )
 
         if name:

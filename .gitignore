@@ -57,10 +57,10 @@ coverage.xml
 .DS_Store
 Thumbs.db
 
-# for local nomem application testing
+# for local echomem application testing
 profiles
-nomem.log*
-*nomem.lock*
-nomem.*yaml
-nomem*.key
-nomem*.pem
+echomem.log*
+*echomem.lock*
+echomem.*yaml
+echomem*.key
+echomem*.pem

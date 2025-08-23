@@ -21,7 +21,7 @@ def _find_free_port() -> int:
 
 
 def _write_config(dir_: Path, server_port: int, daemon_port: int) -> None:
-    """Write a minimal nomem.config.yaml for the test run."""
+    """Write a minimal echomem.config.yaml for the test run."""
     cfg = f"""
 server:
   host: 127.0.0.1
@@ -34,17 +34,17 @@ transcription:
   model: tiny
   device: cpu
 """
-    (dir_ / "nomem.config.yaml").write_text(cfg)
+    (dir_ / "echomem.config.yaml").write_text(cfg)
 
 # Allow tests to override how long we wait for the server
 # to start, finish or expected API states via environment variable
 @pytest.fixture
 def test_timeout():
-    return float(os.getenv("NOMEM_TEST_TIMEOUT", "30"))
+    return float(os.getenv("ECHOMEM_TEST_TIMEOUT", "30"))
 
 
 @pytest.fixture
-def nomem_server(tmp_path: Path, test_timeout: float):
+def echomem_server(tmp_path: Path, test_timeout: float):
     def _popen_win(args, **kw) -> subprocess.Popen:
         # New process group so we can signal/kill the whole tree
         kw.setdefault("creationflags", subprocess.CREATE_NEW_PROCESS_GROUP)
@@ -54,7 +54,7 @@ def nomem_server(tmp_path: Path, test_timeout: float):
         kw.setdefault("text", True)
         return subprocess.Popen(args, **kw)
 
-    """Start the full nomem server in a temporary directory."""
+    """Start the full echomem server in a temporary directory."""
     server_port = _find_free_port()
     daemon_port = _find_free_port()
 
@@ -65,7 +65,7 @@ def nomem_server(tmp_path: Path, test_timeout: float):
     env["PYTHONPATH"] = str(root) + os.pathsep + env.get("PYTHONPATH", "")
 
     proc = _popen_win(
-        ["uv", "run", "nomem-server", "--server.no_https", "--server.no_gui", "--server.no_interactive_tty"],
+        ["uv", "run", "echomem-server", "--server.no_https", "--server.no_gui", "--server.no_interactive_tty"],
         cwd=tmp_path,
         env=env
     )

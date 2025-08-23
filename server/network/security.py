@@ -19,10 +19,10 @@ from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
 from server.config import SERVER_REGENERATE_CA
 
-CA_CERT_FILE = Path("nomem-ca.pem")
-CA_KEY_FILE = Path("nomem-ca.key")
-SERVER_CERT_FILE = Path("nomem-server.pem")
-SERVER_KEY_FILE = Path("nomem-server.key")
+CA_CERT_FILE = Path("echomem-ca.pem")
+CA_KEY_FILE = Path("echomem-ca.key")
+SERVER_CERT_FILE = Path("echomem-server.pem")
+SERVER_KEY_FILE = Path("echomem-server.key")
 CERT_EXPIRY_DAYS = 3650
 
 # ===== helpers =====
@@ -114,7 +114,7 @@ def init_ca(common_name: str, server_id: str, expiry_days: int) -> None:
 
     # TODO: regenerate if expires soon, either file missing, or common name does not match.
 
-    alt_name = f"urn:nomem:server:{server_id}"
+    alt_name = f"urn:echomem:server:{server_id}"
 
     if not _should_generate_ca(common_name, alt_name):
         logging.info("CA exists and is valid - not regenerating")
