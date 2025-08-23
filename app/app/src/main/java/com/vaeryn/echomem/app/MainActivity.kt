@@ -47,6 +47,7 @@ import com.vaeryn.echomem.feature.AudioRecording
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.Flow
 import com.vaeryn.echomem.data.SyncStatus
+import com.vaeryn.echomem.feature.ConnectionSummary
 import kotlinx.coroutines.flow.callbackFlow
 import javax.inject.Inject
 
@@ -94,36 +95,9 @@ class MainActivity : ComponentActivity() {
         val awaiting = notes.count { it.syncStatus == SyncStatus.PENDING }
         val uploading = notes.count { it.syncStatus == SyncStatus.PROGRESS }
         val processing = notes.count { it.syncStatus == SyncStatus.UPLOADED }
-        val state by connMgr.state.collectAsState()
-        val connected = state is ConnState.Connected
-
-        val serverName = prefs.getString(PrefKey.BOUND_SERVER_NAME)
-        val connStr = if (serverName != null && connected) {
-            "Connected: $serverName"
-        } else if (connMgr.hasNetwork()) {
-            "Searching for server..."
-        } else {
-            "Offline (no network)"
-        }
 
         Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    connStr,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Box(
-                    Modifier
-                        .size(16.dp)
-                        .clip(CircleShape)
-                        .background(if (connected) Color.Green else Color.Red)
-                )
-            }
+            ConnectionSummary()
             Spacer(Modifier.height(8.dp))
             ProfileSelect()
             Spacer(Modifier.height(16.dp))
@@ -151,37 +125,9 @@ class MainActivity : ComponentActivity() {
             profileId?.let { thoughtDao.getAllByProfile(it) } ?: flowOf(emptyList())
         }
         val thoughts by thoughtsFlow.collectAsState(initial = emptyList())
-        val state by connMgr.state.collectAsState()
-        val connected = state is ConnState.Connected
-        val profilesFlow = remember { db.profileDao().getAll() }
-
-        val serverName = prefs.getString(PrefKey.BOUND_SERVER_NAME)
-        val connStr = if (serverName != null && connected) {
-            "Connected: $serverName"
-        } else if (connMgr.hasNetwork()) {
-            "Searching for server..."
-        } else {
-            "Offline (no network)"
-        }
 
         Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    connStr,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Box(
-                    Modifier
-                        .size(16.dp)
-                        .clip(CircleShape)
-                        .background(if (connected) Color.Green else Color.Red)
-                )
-            }
+            ConnectionSummary()
             Spacer(Modifier.height(8.dp))
             ProfileSelect(
                 onProfileSelected = { profileId = prefs.getString(PrefKey.PROFILE_ID) }
@@ -238,7 +184,6 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     fun ProfileSetupScreen(
-        profilesFlow: Flow<List<Profile>>,
         onSelected: (String) -> Unit
     ) {
         Scaffold { inner ->
@@ -314,11 +259,10 @@ class MainActivity : ComponentActivity() {
     fun AppRoot() {
         val state by connMgr.state.collectAsState()
         var activeProfile by remember { mutableStateOf(prefs.getString(PrefKey.PROFILE_ID)) }
-        val profilesFlow = remember { db.profileDao().getAll() }
 
         when {
             !prefs.hasEverPaired() -> PairingScreen()
-            activeProfile == null -> ProfileSetupScreen(profilesFlow) {
+            activeProfile == null -> ProfileSetupScreen {
                 activeProfile = it
             }
             else -> MainTabs()

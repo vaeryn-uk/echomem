@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.produceIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import okhttp3.MediaType.Companion.toMediaType
@@ -135,7 +136,7 @@ class DataSynchronizer @Inject constructor(
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    private suspend fun processQueue() = coroutineScope {
+    private suspend fun processQueue() = supervisorScope {
         val client = getClient()
 
         // Automatically be notified when we have new notes to sync.
@@ -145,90 +146,103 @@ class DataSynchronizer @Inject constructor(
             .filter { it }               // only true -> “work available”
             .produceIn(this)             // Flow -> ReceiveChannel tied to this scope
 
+        fun runSafely(fn: suspend () -> Unit) {
+            launch {
+                try { fn() }
+                catch (t: Throwable) { Log.e("EchoMem.DataSynchronizer", "Sync task failed", t)}
+            }
+        }
+
         while (job?.isActive ?: false) {
             select {
-                queue.onReceive { item ->
-                    val path = item.req.url.encodedPath
-                    val method = item.req.method
-                    client.newCall(item.req).execute().use { resp ->
-                        if (!resp.isSuccessful) {
-                            throw SynchronizationException("$method $path: HTTP ${resp.code}: ${resp.message}")
-                        }
+                queue.onReceive { item -> runSafely { processHttpTask(client, item) }}
 
-                        if (item.handler != null) {
-                            try {
-                                item.handler(resp, resp.body?.string() ?: "")
-
-                                Log.i("EchoMem.DataSynchronizer", "HTTP task processed successfully: $method $path")
-                            } catch (e : SynchronizationException) {
-                                Log.e("EchoMem.DataSynchronizer", "HTTP task handler failed for $method $path", e)
-                            }
-                        }
-                    }
-                }
-
-                onNewNote.onReceive {
-                    val toSync = db.noteDao().claimNextForUpload() ?: return@onReceive
-
-                    val start = TimeSource.Monotonic.markNow()
-                    Log.i("EchoMem.DataSynchronizer", "Acquired note ${toSync.id} for sync. Starting...")
-
-                    try {
-                        val file = File(toSync.filePath)
-                        if (!file.exists()) {
-                            throw IllegalStateException("File not found: ${toSync.filePath}")
-                        }
-
-                        val body: RequestBody = file.asRequestBody("audio/mp4".toMediaTypeOrNull())
-                        val path = "/profiles/${toSync.profileId}/notes/${toSync.id}"
-
-                        val req = connMgr.httpRequest(path).post(body).build()
-
-                        client.newCall(req).execute().use { resp ->
-                            if (!resp.isSuccessful) {
-                                throw SynchronizationException("POST $path: HTTP ${resp.code}: ${resp.message}")
-                            }
-
-                            db.noteDao().markSyncStatus(toSync.id, SyncStatus.UPLOADED)
-                            Log.i(
-                                "EchoMem.DataSynchronizer",
-                                "Successfully synced note ${toSync.id} in ${start.elapsedNow().inWholeMilliseconds}ms"
-                            )
-                        }
-                    } catch (e: Exception) {
-                        Log.e("EchoMem.DataSynchronizer", "Error syncing note ${toSync.id}", e)
-                        // Return.
-                        db.noteDao().markSyncStatus(toSync.id, SyncStatus.FAILED)
-                    }
-                }
+                onNewNote.onReceive { runSafely { uploadNextNote(client) } }
 
                 // Periodically check for note uploads that have been completed
                 // and see if there is data to fetch from them yet. Locking/run-once
                 // isn't as important here as this is a cheap operation as we're
                 // just pushing the request on to our main queue.
                 // TODO: Configure this timeout?
-                onTimeout(5_000) {
-                    for (note in db.noteDao().getAllByStatus(SyncStatus.UPLOADED)) {
-                        val req = connMgr
-                            .httpRequest("/profiles/${note.profileId}/notes/${note.id}/thoughts")
-                            .build()
+                onTimeout(5_000) { runSafely { fetchProcessedNotes(client) } }
+            }
+        }
+    }
 
-                        enqueue(req) { resp, body ->
-                            val decoded = decodeJson<NotesThoughtsEnvelope>(body)
+    private suspend fun fetchProcessedNotes(client: OkHttpClient) {
+        for (note in db.noteDao().getAllByStatus(SyncStatus.UPLOADED)) {
+            val req = connMgr
+                .httpRequest("/profiles/${note.profileId}/notes/${note.id}/thoughts")
+                .build()
 
-                            Log.d("EchoMem.DataSynchronizer", "Checked note ${note.id} for thought readiness. Status: ${decoded.status}")
+            enqueue(req) { resp, body ->
+                val decoded = decodeJson<NotesThoughtsEnvelope>(body)
 
-                            if (decoded.status == "complete") {
-                                // Stops us periodically polling this any longer.
-                                db.noteDao().markSyncStatus(note.id, SyncStatus.COMPLETED)
+                Log.d("EchoMem.DataSynchronizer", "Checked note ${note.id} for thought readiness. Status: ${decoded.status}")
 
-                                for (thought in decoded.data) {
-                                    db.thoughtDao().insert(thought.toDao())
-                                }
-                                Log.i("EchoMem.DataSynchronizer", "Note ${note.id} has been processed by the server. Saved ${decoded.data.size} thoughts.")
-                            }
-                        }
+                if (decoded.status == "complete") {
+                    // Stops us periodically polling this any longer.
+                    db.noteDao().markSyncStatus(note.id, SyncStatus.COMPLETED)
+
+                    for (thought in decoded.data) {
+                        db.thoughtDao().insert(thought.toDao())
                     }
+                    Log.i("EchoMem.DataSynchronizer", "Note ${note.id} has been processed by the server. Saved ${decoded.data.size} thoughts.")
+                }
+            }
+        }
+    }
+
+    private suspend fun uploadNextNote(client: OkHttpClient) {
+        val toSync = db.noteDao().claimNextForUpload() ?: return
+
+        val start = TimeSource.Monotonic.markNow()
+        Log.i("EchoMem.DataSynchronizer", "Acquired note ${toSync.id} for sync. Starting...")
+
+        try {
+            val file = File(toSync.filePath)
+            if (!file.exists()) {
+                throw IllegalStateException("File not found: ${toSync.filePath}")
+            }
+
+            val body: RequestBody = file.asRequestBody("audio/mp4".toMediaTypeOrNull())
+            val path = "/profiles/${toSync.profileId}/notes/${toSync.id}"
+
+            val req = connMgr.httpRequest(path).post(body).build()
+
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    throw SynchronizationException("POST $path: HTTP ${resp.code}: ${resp.message}")
+                }
+
+                db.noteDao().markSyncStatus(toSync.id, SyncStatus.UPLOADED)
+                Log.i(
+                    "EchoMem.DataSynchronizer",
+                    "Successfully synced note ${toSync.id} in ${start.elapsedNow().inWholeMilliseconds}ms"
+                )
+            }
+        } catch (e: Exception) {
+            Log.e("EchoMem.DataSynchronizer", "Error syncing note ${toSync.id}", e)
+            // Return.
+            db.noteDao().markSyncStatus(toSync.id, SyncStatus.FAILED)
+        }
+    }
+
+    private suspend fun processHttpTask(client: OkHttpClient, task: HttpTask) {
+        val path = task.req.url.encodedPath
+        val method = task.req.method
+        client.newCall(task.req).execute().use { resp ->
+            if (!resp.isSuccessful) {
+                throw SynchronizationException("$method $path: HTTP ${resp.code}: ${resp.message}")
+            }
+
+            if (task.handler != null) {
+                try {
+                    task.handler(resp, resp.body?.string() ?: "")
+
+                    Log.i("EchoMem.DataSynchronizer", "HTTP task processed successfully: $method $path")
+                } catch (e : SynchronizationException) {
+                    Log.e("EchoMem.DataSynchronizer", "HTTP task handler failed for $method $path", e)
                 }
             }
         }
