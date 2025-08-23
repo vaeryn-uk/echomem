@@ -1,4 +1,4 @@
-package com.vaeryn.nomem
+package com.vaeryn.nomem.app
 
 import android.app.Application
 import dagger.hilt.android.HiltAndroidApp

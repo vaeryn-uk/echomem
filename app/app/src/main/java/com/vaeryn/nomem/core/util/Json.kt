@@ -1,9 +1,9 @@
-package com.vaeryn.nomem
+package com.vaeryn.nomem.core.util
 
 import com.vaeryn.nomem.data.SynchronizationException
 import kotlinx.serialization.json.Json
 
-object JsonUtil {
+object Json {
     inline fun <reified E> decodeJson(s: String) : E {
         if (s == "") {
             throw SynchronizationException("Empty response body")

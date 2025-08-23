@@ -3,10 +3,10 @@ package com.vaeryn.nomem.di
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.room.Room
-import com.vaeryn.nomem.AppPreferences
+import com.vaeryn.nomem.core.AppPreferences
 import com.vaeryn.nomem.data.AppDatabase
 import com.vaeryn.nomem.data.DataSynchronizer
-import com.vaeryn.nomem.network.ConnectionManager
+import com.vaeryn.nomem.core.ConnectionManager
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn

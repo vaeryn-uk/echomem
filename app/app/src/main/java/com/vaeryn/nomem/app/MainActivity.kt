@@ -1,10 +1,10 @@
-package com.vaeryn.nomem
+package com.vaeryn.nomem.app
 
 import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -17,11 +17,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,26 +28,25 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.vaeryn.nomem.ui.theme.MyApplicationTheme
-import androidx.room.Room
 import com.vaeryn.nomem.data.AppDatabase
 import com.vaeryn.nomem.data.Profile
-import com.vaeryn.nomem.network.ConnState
-import com.vaeryn.nomem.network.ConnectionManager
+import com.vaeryn.nomem.core.ConnState
+import com.vaeryn.nomem.core.ConnectionManager
 import com.vaeryn.nomem.data.DataSynchronizer
 import java.text.DateFormat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.util.Date
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.RequestBody.Companion.toRequestBody
 import kotlinx.coroutines.flow.flowOf
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.text.input.TextFieldValue
+import com.vaeryn.nomem.core.AppPreferences
+import com.vaeryn.nomem.core.PrefKey
+import com.vaeryn.nomem.feature.ProfileSelect
+import com.vaeryn.nomem.core.Recorder
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -114,7 +110,7 @@ class MainActivity : ComponentActivity() {
         var hasPermission by remember {
             mutableStateOf(
                 ContextCompat.checkSelfPermission(context, permission) ==
-                        android.content.pm.PackageManager.PERMISSION_GRANTED
+                        PackageManager.PERMISSION_GRANTED
             )
         }
         val permissionLauncher =
@@ -269,7 +265,7 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     fun ProfileSetupScreen(
-        profilesFlow: kotlinx.coroutines.flow.Flow<List<Profile>>,
+        profilesFlow: Flow<List<Profile>>,
         onSelected: (String) -> Unit
     ) {
         Scaffold { inner ->

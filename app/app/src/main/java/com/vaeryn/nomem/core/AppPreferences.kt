@@ -1,8 +1,9 @@
-package com.vaeryn.nomem
+package com.vaeryn.nomem.core
 
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import javax.inject.Inject
+import kotlin.collections.iterator
 
 enum class PrefKey(val key: String) {
     TRUSTED_CA("trusted_ca_pem"),

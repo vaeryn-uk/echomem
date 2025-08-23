@@ -1,11 +1,11 @@
 package com.vaeryn.nomem.data
 
 import android.util.Log
-import com.vaeryn.nomem.AppPreferences
-import com.vaeryn.nomem.JsonUtil.decodeJson
-import com.vaeryn.nomem.PrefKey
-import com.vaeryn.nomem.network.ConnState
-import com.vaeryn.nomem.network.ConnectionManager
+import com.vaeryn.nomem.core.AppPreferences
+import com.vaeryn.nomem.core.util.Json.decodeJson
+import com.vaeryn.nomem.core.PrefKey
+import com.vaeryn.nomem.core.ConnState
+import com.vaeryn.nomem.core.ConnectionManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi

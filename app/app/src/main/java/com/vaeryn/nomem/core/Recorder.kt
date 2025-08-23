@@ -1,4 +1,4 @@
-package com.vaeryn.nomem
+package com.vaeryn.nomem.core
 
 import android.content.Context
 import android.media.MediaRecorder

@@ -1,6 +1,5 @@
-package com.vaeryn.nomem
+package com.vaeryn.nomem.feature
 
-import android.content.Context
 import android.util.Log
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +36,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.vaeryn.nomem.core.AppPreferences
+import com.vaeryn.nomem.core.PrefKey
 import com.vaeryn.nomem.data.AppDatabase
 import com.vaeryn.nomem.data.DataSynchronizer
 import com.vaeryn.nomem.data.Profile
