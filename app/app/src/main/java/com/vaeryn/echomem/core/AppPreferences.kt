@@ -1,4 +1,4 @@
-package com.vaeryn.nomem.core
+package com.vaeryn.echomem.core
 
 import android.content.SharedPreferences
 import androidx.core.content.edit

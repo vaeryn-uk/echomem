@@ -1,11 +1,11 @@
-package com.vaeryn.nomem.data
+package com.vaeryn.echomem.data
 
 import android.util.Log
-import com.vaeryn.nomem.core.AppPreferences
-import com.vaeryn.nomem.core.util.Json.decodeJson
-import com.vaeryn.nomem.core.PrefKey
-import com.vaeryn.nomem.core.ConnState
-import com.vaeryn.nomem.core.ConnectionManager
+import com.vaeryn.echomem.core.AppPreferences
+import com.vaeryn.echomem.core.util.Json.decodeJson
+import com.vaeryn.echomem.core.PrefKey
+import com.vaeryn.echomem.core.ConnState
+import com.vaeryn.echomem.core.ConnectionManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -65,7 +65,7 @@ class DataSynchronizer @Inject constructor(
                 .distinctUntilChanged { a, b -> a.javaClass == b.javaClass }
                 .collectLatest { state ->
                     if (state is ConnState.Connected) {
-                        Log.i("nomem.DataSynchronizer", "Detected connected state. Processing")
+                        Log.i("EchoMem.DataSynchronizer", "Detected connected state. Processing")
 
                         syncProfiles()
 
@@ -108,10 +108,10 @@ class DataSynchronizer @Inject constructor(
 
                 syncProfiles()
 
-                Log.i("Nomem.DataSynchronizer", "Successfully created new profile $name ($id)")
+                Log.i("EchoMem.DataSynchronizer", "Successfully created new profile $name ($id)")
             } else {
                 val exc = RuntimeException("Failed to create profile: HTTP ${resp.code} ${resp.message}")
-                Log.e("Nomem.DataSynchronizer", "Unsuccessful result from profile creation", exc)
+                Log.e("EchoMem.DataSynchronizer", "Unsuccessful result from profile creation", exc)
                 throw exc
             }
         }
@@ -159,9 +159,9 @@ class DataSynchronizer @Inject constructor(
                             try {
                                 item.handler(resp, resp.body?.string() ?: "")
 
-                                Log.i("nomem.DataSynchronizer", "HTTP task processed successfully: $method $path")
+                                Log.i("EchoMem.DataSynchronizer", "HTTP task processed successfully: $method $path")
                             } catch (e : SynchronizationException) {
-                                Log.e("nomem.DataSynchronizer", "HTTP task handler failed for $method $path", e)
+                                Log.e("EchoMem.DataSynchronizer", "HTTP task handler failed for $method $path", e)
                             }
                         }
                     }
@@ -171,7 +171,7 @@ class DataSynchronizer @Inject constructor(
                     val toSync = db.noteDao().claimNextForUpload() ?: return@onReceive
 
                     val start = TimeSource.Monotonic.markNow()
-                    Log.i("nomem.DataSynchronizer", "Acquired note ${toSync.id} for sync. Starting...")
+                    Log.i("EchoMem.DataSynchronizer", "Acquired note ${toSync.id} for sync. Starting...")
 
                     try {
                         val file = File(toSync.filePath)
@@ -191,12 +191,12 @@ class DataSynchronizer @Inject constructor(
 
                             db.noteDao().markSyncStatus(toSync.id, SyncStatus.UPLOADED)
                             Log.i(
-                                "nomem.DataSynchronizer",
+                                "EchoMem.DataSynchronizer",
                                 "Successfully synced note ${toSync.id} in ${start.elapsedNow().inWholeMilliseconds}ms"
                             )
                         }
                     } catch (e: Exception) {
-                        Log.e("nomem.DataSynchronizer", "Error syncing note ${toSync.id}", e)
+                        Log.e("EchoMem.DataSynchronizer", "Error syncing note ${toSync.id}", e)
                         // Return.
                         db.noteDao().markSyncStatus(toSync.id, SyncStatus.FAILED)
                     }
@@ -216,7 +216,7 @@ class DataSynchronizer @Inject constructor(
                         enqueue(req) { resp, body ->
                             val decoded = decodeJson<NotesThoughtsEnvelope>(body)
 
-                            Log.d("nomem.DataSynchronizer", "Checked note ${note.id} for thought readiness. Status: ${decoded.status}")
+                            Log.d("EchoMem.DataSynchronizer", "Checked note ${note.id} for thought readiness. Status: ${decoded.status}")
 
                             if (decoded.status == "complete") {
                                 // Stops us periodically polling this any longer.
@@ -225,7 +225,7 @@ class DataSynchronizer @Inject constructor(
                                 for (thought in decoded.data) {
                                     db.thoughtDao().insert(thought.toDao())
                                 }
-                                Log.i("nomem.DataSynchronizer", "Note ${note.id} has been processed by the server. Saved ${decoded.data.size} thoughts.")
+                                Log.i("EchoMem.DataSynchronizer", "Note ${note.id} has been processed by the server. Saved ${decoded.data.size} thoughts.")
                             }
                         }
                     }

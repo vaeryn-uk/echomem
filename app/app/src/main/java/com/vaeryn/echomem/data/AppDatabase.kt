@@ -1,4 +1,4 @@
-package com.vaeryn.nomem.data
+package com.vaeryn.echomem.data
 
 import androidx.room.Database
 import androidx.room.RoomDatabase

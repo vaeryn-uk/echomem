@@ -1,4 +1,4 @@
-package com.vaeryn.nomem.core
+package com.vaeryn.echomem.core
 
 import android.content.Context
 import android.net.ConnectivityManager
@@ -25,8 +25,8 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.DurationUnit
-import com.vaeryn.nomem.core.ConnState.*
-import com.vaeryn.nomem.core.ConnectionManager.CertResponse
+import com.vaeryn.echomem.core.ConnState.*
+import com.vaeryn.echomem.core.ConnectionManager.CertResponse
 import kotlinx.coroutines.selects.onTimeout
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
@@ -130,7 +130,7 @@ class ConnectionManager @Inject constructor(
     }
 
     private fun restart() {
-        Log.i("nomem.ConnectionManager", "ConnectionManager loop restarting")
+        Log.i("EchoMem.ConnectionManager", "ConnectionManager loop restarting")
 
         loopJob?.cancel()
         pairingApproval?.cancel()
@@ -160,7 +160,7 @@ class ConnectionManager @Inject constructor(
     private fun setState(state : ConnState) {
         val old = _state.value
         _state.value = state
-        Log.i("nomem.ConnectionManager", "State transition from $old to $state")
+        Log.i("EchoMem.ConnectionManager", "State transition from $old to $state")
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -196,7 +196,7 @@ class ConnectionManager @Inject constructor(
                                 setState(DiscoveryFailed)
                             }
                         } catch (e: DiscoveryException) {
-                            Log.e("nomem.ConnectionManager", "Discovery failed: ${e.message}")
+                            Log.e("EchoMem.ConnectionManager", "Discovery failed: ${e.message}")
                             setState(DiscoveryFailed)
                         }
                     }
@@ -295,9 +295,9 @@ class ConnectionManager @Inject constructor(
         return Request.Builder().url(base.removeSuffix("/") + "/" + path.removePrefix("/"))
     }
 
-    private val CERT_ALT_NAME_PATTERN = "^urn:nomem:server:(.+)$".toRegex()
+    private val CERT_ALT_NAME_PATTERN = "^urn:echomem:server:(.+)$".toRegex()
     private val MDNS_SERVICE_TYPE = "_http._tcp.local."
-    private val MDNS_SERVICE_NAME = "nomem"
+    private val MDNS_SERVICE_NAME = "echomem"
 
     private val unsafeCertHttpClient: OkHttpClient by lazy {
         // Trust-all TM (bootstrap ONLY)
@@ -432,13 +432,13 @@ class ConnectionManager @Inject constructor(
                 }
 
                 if (serverId == null) {
-                    Log.w("nomem.ConnectionManager", "No server ID found in server certificate")
+                    Log.w("EchoMem.ConnectionManager", "No server ID found in server certificate")
                     return null
                 }
 
                 val serverName = cert.subjectX500Principal.name
-                if (!serverName.startsWith("CN=") || !serverName.endsWith(".nomem.local")) {
-                    Log.w("nomem.ConnectionManager", "Server certificate contains invalid subject name: $serverName")
+                if (!serverName.startsWith("CN=") || !serverName.endsWith(".echomem.local")) {
+                    Log.w("EchoMem.ConnectionManager", "Server certificate contains invalid subject name: $serverName")
                     return null
                 }
 
@@ -448,7 +448,7 @@ class ConnectionManager @Inject constructor(
 
                 if (isNew && nonce == null) {
                     Log.w(
-                        "nomem.ConnectionManager",
+                        "EchoMem.ConnectionManager",
                         "A new server certificate was provided, but we did not receive a nonce"
                     )
                     return null
@@ -461,13 +461,13 @@ class ConnectionManager @Inject constructor(
                         serverId,
                         cert.subjectX500Principal.name
                             .removePrefix("CN=")
-                            .removeSuffix(".nomem.local"),
+                            .removeSuffix(".echomem.local"),
                         if (nonce != null) deriveUserCode(cert, nonce, serverId) else null
                     )
                 )
             }
         } catch (e: Exception) {
-            Log.e("nomem.ConnectionManager", "Exception whilst fetching CA certificate", e)
+            Log.e("EchoMem.ConnectionManager", "Exception whilst fetching CA certificate", e)
             null
         }
     }
@@ -477,19 +477,19 @@ class ConnectionManager @Inject constructor(
 
     private fun checkDiscovery(name: String, type: String, inetAddresses: List<InetAddress>, port: Int): DiscoveryResponse? {
         if (type != MDNS_SERVICE_TYPE) {
-            Log.i("nomem.ConnectionManager", "Ignoring mDNS service because type $type != $MDNS_SERVICE_TYPE")
+            Log.i("EchoMem.ConnectionManager", "Ignoring mDNS service because type $type != $MDNS_SERVICE_TYPE")
             return null
         }
 
         if (!name.endsWith(".$MDNS_SERVICE_NAME")) {
-            Log.i("nomem.ConnectionManager", "Ignoring mDNS service because name $name does not match *.$MDNS_SERVICE_NAME")
+            Log.i("EchoMem.ConnectionManager", "Ignoring mDNS service because name $name does not match *.$MDNS_SERVICE_NAME")
             return null
         }
 
         // pick IPv4 if present, else any
         val addr = inetAddresses.firstOrNull()
         if (addr == null || addr.hostAddress == null) {
-            Log.i("nomem.ConnectionManager", "Ignoring mDNS service because $name because no IPs with host address")
+            Log.i("EchoMem.ConnectionManager", "Ignoring mDNS service because $name because no IPs with host address")
             return null
         }
 
@@ -498,7 +498,7 @@ class ConnectionManager @Inject constructor(
 
         if (discovery == null) {
             Log.w(
-                "nomem.ConnectionManager",
+                "EchoMem.ConnectionManager",
                 "Resolved mDNS service $resolved but no certificate was available",
             )
             return null
@@ -508,7 +508,7 @@ class ConnectionManager @Inject constructor(
         val existingId = prefs.getString(PrefKey.BOUND_SERVER_ID)
         if (existingId != null && discovery.cert.serverId != existingId) {
             Log.w(
-                "nomem.ConnectionManager",
+                "EchoMem.ConnectionManager",
                 "Received cert for server ${discovery.cert.serverId} vs bound server $existingId. Ignoring",
             )
             return null
@@ -634,7 +634,7 @@ class ConnectionManager @Inject constructor(
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private suspend fun passiveDiscoveryUntil(maxDuration: Duration, cancel: Job? = null) : DiscoveryResponse? {
-        Log.i("nomem.ConnectionManager", "Attempting passive discovery for up to $maxDuration")
+        Log.i("EchoMem.ConnectionManager", "Attempting passive discovery for up to $maxDuration")
 
         val result = CompletableDeferred<DiscoveryResponse?>()
 
@@ -645,14 +645,14 @@ class ConnectionManager @Inject constructor(
             override fun onDiscoveryStopped(serviceType: String) { }
 
             override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
-                Log.w("nomem.ConnectionManager", "Attempt to start passive discovery failed. Error code: $errorCode")
+                Log.w("EchoMem.ConnectionManager", "Attempt to start passive discovery failed. Error code: $errorCode")
             }
             override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) { }
 
             override fun onServiceFound(service: NsdServiceInfo) {
                 nsd.resolveService(service, object : NsdManager.ResolveListener {
                     override fun onResolveFailed(serviceInfo: NsdServiceInfo?, errorCode: Int) {
-                        Log.w("nomem.ConnectionManager", "Failed to resolve NsdServiceInfo $serviceInfo")
+                        Log.w("EchoMem.ConnectionManager", "Failed to resolve NsdServiceInfo $serviceInfo")
                     }
 
                     @RequiresExtension(extension = Build.VERSION_CODES.TIRAMISU, version = 17)
@@ -671,10 +671,10 @@ class ConnectionManager @Inject constructor(
                         )
 
                         if (discovery != null) {
-                            Log.i("nomem.ConnectionManager", "Passive discovery found ${discovery.endpoint}")
+                            Log.i("EchoMem.ConnectionManager", "Passive discovery found ${discovery.endpoint}")
                             result.complete(discovery)
                         } else {
-                            Log.i("nomem.ConnectionManager", "Passive discovery found ${resolved.hostname}, but it did not appear a valid nomem server")
+                            Log.i("EchoMem.ConnectionManager", "Passive discovery found ${resolved.hostname}, but it did not appear a valid echomem server")
                         }
                     }
                 })

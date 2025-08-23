@@ -1,6 +1,5 @@
-package com.vaeryn.nomem.ui.theme
+package com.vaeryn.echomem.ui.theme
 
-import android.app.Activity
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme

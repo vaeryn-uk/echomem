@@ -1,4 +1,4 @@
-package com.vaeryn.nomem
+package com.vaeryn.echomem
 
 import org.junit.Test
 

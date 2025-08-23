@@ -1,7 +1,7 @@
-package com.vaeryn.nomem.app
+package com.vaeryn.echomem.app
 
 import android.app.Application
 import dagger.hilt.android.HiltAndroidApp
 
 @HiltAndroidApp
-class Nomem : Application()
+class EchoMem : Application()

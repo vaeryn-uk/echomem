@@ -12,11 +12,11 @@ hilt {
 }
 
 android {
-    namespace = "com.vaeryn.nomem"
+    namespace = "com.vaeryn.echomem"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.vaeryn.nomem"
+        applicationId = "com.vaeryn.echomem"
         minSdk = 25
         targetSdk = 36
         versionCode = 1

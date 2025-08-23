@@ -1,11 +1,11 @@
-package com.vaeryn.nomem.core
+package com.vaeryn.echomem.core
 
 import android.content.Context
 import android.media.MediaRecorder
 import android.os.Build
 import android.util.Log
 import androidx.annotation.RequiresApi
-import com.vaeryn.nomem.data.Note
+import com.vaeryn.echomem.data.Note
 import java.io.File
 import java.util.UUID
 import javax.inject.Inject
@@ -26,7 +26,7 @@ class Recorder @Inject constructor(
         val file = File(filesDir, filename)
         val startTime = System.currentTimeMillis()
 
-        Log.i("Nomem.Recorder", "Starting recording of note $noteId, file: $filename")
+        Log.i("EchoMem.Recorder", "Starting recording of note $noteId, file: $filename")
 
         val recorder = MediaRecorder(appContext).apply {
             setAudioSource(MediaRecorder.AudioSource.MIC)
@@ -43,7 +43,7 @@ class Recorder @Inject constructor(
                     try {
                         stop()
                     } catch (e: Exception) {
-                        Log.e("Nomem.Recorder", "Failed to stop media recorder", e)
+                        Log.e("EchoMem.Recorder", "Failed to stop media recorder", e)
                     }
                     release()
                 }

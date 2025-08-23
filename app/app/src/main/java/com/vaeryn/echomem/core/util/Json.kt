@@ -1,6 +1,6 @@
-package com.vaeryn.nomem.core.util
+package com.vaeryn.echomem.core.util
 
-import com.vaeryn.nomem.data.SynchronizationException
+import com.vaeryn.echomem.data.SynchronizationException
 import kotlinx.serialization.json.Json
 
 object Json {

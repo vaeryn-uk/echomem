@@ -1,4 +1,4 @@
-package com.vaeryn.nomem.ui.theme
+package com.vaeryn.echomem.ui.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle

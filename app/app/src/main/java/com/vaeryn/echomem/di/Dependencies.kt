@@ -1,12 +1,12 @@
-package com.vaeryn.nomem.di
+package com.vaeryn.echomem.di
 
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.room.Room
-import com.vaeryn.nomem.core.AppPreferences
-import com.vaeryn.nomem.data.AppDatabase
-import com.vaeryn.nomem.data.DataSynchronizer
-import com.vaeryn.nomem.core.ConnectionManager
+import com.vaeryn.echomem.core.AppPreferences
+import com.vaeryn.echomem.data.AppDatabase
+import com.vaeryn.echomem.data.DataSynchronizer
+import com.vaeryn.echomem.core.ConnectionManager
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -34,7 +34,7 @@ object Dependencies {
         Room.databaseBuilder(
             ctx,
             AppDatabase::class.java,
-            "nomem.db"
+            "echomem.db"
         ).fallbackToDestructiveMigration(true).build()
 
     @Provides

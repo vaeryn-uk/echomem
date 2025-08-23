@@ -1,4 +1,4 @@
-package com.vaeryn.nomem.feature
+package com.vaeryn.echomem.feature
 
 import android.util.Log
 import android.widget.Toast
@@ -36,11 +36,11 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
-import com.vaeryn.nomem.core.AppPreferences
-import com.vaeryn.nomem.core.PrefKey
-import com.vaeryn.nomem.data.AppDatabase
-import com.vaeryn.nomem.data.DataSynchronizer
-import com.vaeryn.nomem.data.Profile
+import com.vaeryn.echomem.core.AppPreferences
+import com.vaeryn.echomem.core.PrefKey
+import com.vaeryn.echomem.data.AppDatabase
+import com.vaeryn.echomem.data.DataSynchronizer
+import com.vaeryn.echomem.data.Profile
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -159,7 +159,7 @@ fun ProfileSelect(
                                 createDialogState = "hidden"
                                 expanded = false
                             } catch (e: Exception) {
-                                Log.e("Nomem", "Failed to create profile", e)
+                                Log.e("EchoMem", "Failed to create profile", e)
                                 Toast.makeText(context, "Could not create profile", Toast.LENGTH_SHORT).show()
                                 text = ""
                             }

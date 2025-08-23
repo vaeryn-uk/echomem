@@ -1,4 +1,4 @@
-package com.vaeryn.nomem.app
+package com.vaeryn.echomem.app
 
 import android.Manifest
 import android.content.pm.PackageManager
@@ -29,22 +29,22 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
-import com.vaeryn.nomem.ui.theme.MyApplicationTheme
-import com.vaeryn.nomem.data.AppDatabase
-import com.vaeryn.nomem.data.Profile
-import com.vaeryn.nomem.core.ConnState
-import com.vaeryn.nomem.core.ConnectionManager
-import com.vaeryn.nomem.data.DataSynchronizer
+import com.vaeryn.echomem.ui.theme.MyApplicationTheme
+import com.vaeryn.echomem.data.AppDatabase
+import com.vaeryn.echomem.data.Profile
+import com.vaeryn.echomem.core.ConnState
+import com.vaeryn.echomem.core.ConnectionManager
+import com.vaeryn.echomem.data.DataSynchronizer
 import java.text.DateFormat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.util.Date
 import kotlinx.coroutines.flow.flowOf
 import androidx.compose.ui.Alignment
-import com.vaeryn.nomem.core.AppPreferences
-import com.vaeryn.nomem.core.PrefKey
-import com.vaeryn.nomem.feature.ProfileSelect
-import com.vaeryn.nomem.core.Recorder
+import com.vaeryn.echomem.core.AppPreferences
+import com.vaeryn.echomem.core.PrefKey
+import com.vaeryn.echomem.feature.ProfileSelect
+import com.vaeryn.echomem.core.Recorder
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
@@ -151,7 +151,7 @@ class MainActivity : ComponentActivity() {
                         recording.stop().let { note ->
                             lifecycleScope.launch (Dispatchers.IO) {
                                 db.noteDao().insert(note)
-                                Log.i("Nomem", "Note recording ${note.id} stored")
+                                Log.i("EchoMem", "Note recording ${note.id} stored")
                             }
                         }
                     }
@@ -244,7 +244,7 @@ class MainActivity : ComponentActivity() {
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     Text(
-                        text = "Get started by pairing your device with a Nomem server.",
+                        text = "Get started by pairing your device with a EchoMem server.",
                         style = MaterialTheme.typography.titleMedium,
                         textAlign = TextAlign.Center
                     )
@@ -253,7 +253,7 @@ class MainActivity : ComponentActivity() {
                         strokeWidth = 4.dp
                     )
                     Text(
-                        text = "The app will automatically connect to a Nomem server running on your local network. Please make sure your server is available.",
+                        text = "The app will automatically connect to a EchoMem server running on your local network. Please make sure your server is available.",
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
