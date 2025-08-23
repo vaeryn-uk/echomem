@@ -35,10 +35,8 @@ import com.vaeryn.echomem.data.Profile
 import com.vaeryn.echomem.core.ConnState
 import com.vaeryn.echomem.core.ConnectionManager
 import com.vaeryn.echomem.data.DataSynchronizer
-import java.text.DateFormat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import java.util.Date
 import kotlinx.coroutines.flow.flowOf
 import androidx.compose.ui.Alignment
 import com.vaeryn.echomem.core.AppPreferences
@@ -48,6 +46,7 @@ import com.vaeryn.echomem.core.Recorder
 import com.vaeryn.echomem.feature.AudioRecording
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.Flow
+import com.vaeryn.echomem.data.SyncStatus
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -90,7 +89,9 @@ class MainActivity : ComponentActivity() {
             profileId?.let { noteDao.getAllByProfile(it) } ?: flowOf(emptyList())
         }
         val notes by notesFlow.collectAsState(initial = emptyList())
-        val dateFormat = remember { DateFormat.getDateTimeInstance() }
+        val awaiting = notes.count { it.syncStatus == SyncStatus.PENDING }
+        val uploading = notes.count { it.syncStatus == SyncStatus.PROGRESS }
+        val processing = notes.count { it.syncStatus == SyncStatus.UPLOADED }
         val state by connMgr.state.collectAsState()
         val connected = state is ConnState.Connected
 
@@ -126,11 +127,8 @@ class MainActivity : ComponentActivity() {
             Spacer(Modifier.height(16.dp))
             AudioRecording()
             Spacer(Modifier.height(16.dp))
-            LazyColumn {
-                items(notes) { note ->
-                    val date = Date(note.createdAt)
-                    Text("${dateFormat.format(date)} - ${"%.1f".format(note.duration)}s")
-                }
+            if (awaiting + uploading + processing > 0) {
+                Text("$awaiting awaiting upload, $uploading uploading, $processing processing")
             }
         }
     }
