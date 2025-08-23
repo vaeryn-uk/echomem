@@ -1,4 +1,4 @@
-package com.vaeryn.nomem.network
+package com.vaeryn.nomem.core
 
 import android.content.Context
 import android.net.ConnectivityManager
@@ -15,7 +15,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,11 +25,8 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.DurationUnit
-import androidx.core.content.edit
-import com.vaeryn.nomem.AppPreferences
-import com.vaeryn.nomem.PrefKey
-import com.vaeryn.nomem.network.ConnState.*
-import com.vaeryn.nomem.network.ConnectionManager.CertResponse
+import com.vaeryn.nomem.core.ConnState.*
+import com.vaeryn.nomem.core.ConnectionManager.CertResponse
 import kotlinx.coroutines.selects.onTimeout
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
@@ -46,6 +42,7 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
+import javax.inject.Inject
 import javax.jmdns.JmDNS
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLContext
@@ -91,10 +88,10 @@ sealed interface ConnState {
     object DiscoveryFailed : ConnState
 }
 
-class ConnectionManager(
+class ConnectionManager @Inject constructor(
     private val appContext: Context,
     private val prefs: AppPreferences,
-    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    private val scope: CoroutineScope,
     private val cfg: Config = Config()
 ) : AutoCloseable {
 

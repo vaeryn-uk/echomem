@@ -1,4 +1,4 @@
-package com.vaeryn.nomem
+package com.vaeryn.nomem.core
 
 import android.content.Context
 import android.media.MediaRecorder
@@ -8,8 +8,9 @@ import androidx.annotation.RequiresApi
 import com.vaeryn.nomem.data.Note
 import java.io.File
 import java.util.UUID
+import javax.inject.Inject
 
-class Recorder(
+class Recorder @Inject constructor(
     private val filesDir: File,
     private val prefs: AppPreferences,
     private val appContext: Context
