@@ -265,6 +265,7 @@ class DataSynchronizer @Inject constructor(
         val note_id: String,
         val profile_id: String,
         val thought: String,
+        val title: String? = null,
         val is_todo: Boolean,
         val due_date: String? = null,
         val completed_at: String? = null,
@@ -277,9 +278,10 @@ class DataSynchronizer @Inject constructor(
                 note_id,
                 profile_id,
                 thought,
+                title,
                 is_todo,
-                due_date?.let { Instant.parse(it).toEpochMilliseconds() },
-                completed_at?.let { Instant.parse(it).toEpochMilliseconds() },
+                due_date?.let { Converters().toLocalDate(it) },
+                completed_at?.let { Converters().toDate(it) },
                 tags.joinToString(","),
             )
         }

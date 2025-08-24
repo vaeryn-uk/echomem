@@ -2,6 +2,10 @@ package com.vaeryn.echomem.data
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import com.vaeryn.echomem.feature.ProfileSelect
+import java.time.LocalDate
+import java.util.Date
+import java.util.UUID
 
 // Represents a locally stored audio note
 // createdAt and duration are recorded when a note is saved
@@ -39,14 +43,14 @@ data class Profile(
 
 @Entity(tableName = "thoughts")
 data class Thought(
-    @PrimaryKey val id: String,
-    val noteId: String,
-    val profileId: String,
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val noteId: String = UUID.randomUUID().toString(),
+    val profileId: String = UUID.randomUUID().toString(),
     val thought: String,
+    val title: String? = null,
     val isTodo: Boolean,
-    val dueDate: Long? = null,
-    val completedAt: Long? = null,
+    val dueDate: LocalDate? = null,
+    val completedAt: Date? = null,
     val tags: String = "",
 )
-
 
