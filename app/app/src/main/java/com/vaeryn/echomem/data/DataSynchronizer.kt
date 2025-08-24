@@ -266,18 +266,20 @@ class DataSynchronizer @Inject constructor(
         val profile_id: String,
         val thought: String,
         val title: String? = null,
+        val created_at: String,
         val is_todo: Boolean,
         val due_date: String? = null,
         val completed_at: String? = null,
         val tags: List<String> = emptyList()
     ) {
         @OptIn(ExperimentalTime::class)
-        fun toDao() : Thought {
+        fun toDao(): Thought {
             return Thought(
                 id,
                 note_id,
                 profile_id,
                 thought,
+                Converters().toDate(created_at),
                 title,
                 is_todo,
                 due_date?.let { Converters().toLocalDate(it) },

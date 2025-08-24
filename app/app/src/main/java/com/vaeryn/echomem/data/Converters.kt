@@ -20,7 +20,7 @@ class Converters {
     fun toLocalDate(s: String): LocalDate = LocalDate.parse(s)
 
     @TypeConverter
-    fun fromDate(d: Date): String = d.toString()
+    fun fromDate(d: Date): String = d.toInstant().toString()
 
     @TypeConverter
     fun toDate(s: String): Date = Date.from(

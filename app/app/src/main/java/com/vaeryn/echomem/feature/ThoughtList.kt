@@ -37,17 +37,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.vaeryn.echomem.core.AppPreferences
+import com.vaeryn.echomem.core.util.Date
 import com.vaeryn.echomem.data.AppDatabase
 import com.vaeryn.echomem.data.Thought
 import dagger.hilt.android.lifecycle.HiltViewModel
+import okhttp3.internal.format
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import javax.inject.Inject
@@ -107,61 +111,7 @@ fun ThoughtList(
         )
     }
 
-    selectedThought?.let { thought ->
-        Dialog(onDismissRequest = { selectedThought = null }) {
-            Surface(
-                shape = MaterialTheme.shapes.medium,
-                color = MaterialTheme.colorScheme.surface
-            ) {
-                Column(
-                    modifier = Modifier
-                        .padding(16.dp)
-                        .verticalScroll(rememberScrollState())
-                        .heightIn(max = 400.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = if (thought.isTodo) Icons.Outlined.PendingActions else Icons.Outlined.Lightbulb,
-                            contentDescription = "Type"
-                        )
-                        Text(
-                            text = thought.title ?: "",
-                            style = MaterialTheme.typography.titleLarge,
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(start = 8.dp)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Text(
-                        text = thought.thought,
-                        style = MaterialTheme.typography.bodyLarge
-                    )
-
-                    thought.dueDate?.let { due ->
-                        Spacer(modifier = Modifier.height(8.dp))
-                        val (label, color) = dateRelativeText(due)
-                        Text(
-                            text = "Due: $label",
-                            color = color,
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    TextButton(
-                        onClick = { selectedThought = null },
-                        modifier = Modifier.align(Alignment.End)
-                    ) {
-                        Text("Close")
-                    }
-                }
-            }
-        }
-    }
+    selectedThought?.let { ThoughtDialog(it, { selectedThought = null }) }
 
     thoughts.forEachIndexed { index, thought ->
         HorizontalDivider(
@@ -248,5 +198,80 @@ fun dateRelativeText(day: LocalDate, today: LocalDate = LocalDate.now()): Pair<S
         in 2..Int.MAX_VALUE -> "in $daysDiff days" to future
         in Int.MIN_VALUE..-2 -> "${abs(daysDiff)} days ago" to past
         else -> day.toString() to current // fallback, shouldn’t happen
+    }
+}
+
+@Composable
+fun ThoughtDialog(
+    thought: Thought,
+    onDismiss: () -> Unit = {},
+) {
+    val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.8f).dp
+    val scroll = rememberScrollState()
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false) // allow wider content if needed
+    ) {
+        Surface(
+            shape = MaterialTheme.shapes.medium,
+            color = MaterialTheme.colorScheme.surface,
+            modifier = Modifier
+                .padding(24.dp)              // dialog side margins
+                .fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier
+                    .padding(16.dp)
+                    .verticalScroll(rememberScrollState())
+                    .heightIn(max = maxHeight) // constrain dialog height
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = if (thought.isTodo) Icons.Outlined.PendingActions else Icons.Outlined.Lightbulb,
+                        contentDescription = "Type"
+                    )
+                    Text(
+                        text = Date.format(thought.createdAt),
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(start = 8.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill=false)      // take remaining space if we have text
+                        .fillMaxWidth()
+                        .verticalScroll(scroll)      // only this part scrolls
+                ) {
+                    Text(
+                        text = thought.thought,
+                        style = MaterialTheme.typography.bodyLarge
+                    )
+                }
+
+                thought.dueDate?.let { due ->
+                    Spacer(modifier = Modifier.height(16.dp))
+                    val (relative, _) = dateRelativeText(due)
+                    Text(
+                        text = "Due: ${Date.format(due)} (${relative})",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.align(Alignment.End)
+                ) {
+                    Text("Close")
+                }
+            }
+        }
     }
 }
