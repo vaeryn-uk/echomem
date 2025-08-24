@@ -263,18 +263,15 @@ class ThoughtDeleteRequest(BaseModel):
     ids: list[str]
 
 
-@app.delete("/profiles/{profile_id}/thoughts/{thought_id}", dependencies=[Depends(_auth)])
-def delete_thought(profile_id: str, thought_id: str) -> dict[str, int]:
-    profile = existing_profile(profile_id)
-    profile.delete_thoughts([thought_id])
-    return {"deleted": 1}
-
-
 @app.delete("/profiles/{profile_id}/thoughts", dependencies=[Depends(_auth)])
 def delete_thoughts(profile_id: str, body: ThoughtDeleteRequest) -> dict[str, int]:
     profile = existing_profile(profile_id)
-    profile.delete_thoughts(body.ids)
-    return {"deleted": len(body.ids)}
+    count = profile.delete_thoughts(body.ids)
+
+    if count == 0:
+        raise HTTPException(status_code=404, detail="no thoughts found")
+
+    return {"deleted": count}
 
 
 @app.get("/profiles/{profile_id}/notes/{note_id}/thoughts", dependencies=[Depends(_auth)])

@@ -334,32 +334,8 @@ paths:
                 properties:
                   deleted:
                     type: integer
-  /profiles/{profileId}/thoughts/{thoughtId}:
-    delete:
-      summary: Delete a single thought.
-      security:
-        - default: [ ]
-      parameters:
-        - name: profileId
-          in: path
-          required: true
-          schema:
-            type: string
-        - name: thoughtId
-          in: path
-          required: true
-          schema:
-            type: string
-      responses:
-        '200':
-          description: Thought deletion result.
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  deleted:
-                    type: integer
+        '404':
+          description: None of the provided IDs could be found.
   /profiles/{profileId}/notes/{noteId}:
     post:
       summary: Create a note for a profile.
