@@ -17,6 +17,7 @@ import uuid
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import Response
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
+from pydantic import BaseModel
 
 import server.network
 from server.network import MDNSService
@@ -256,6 +257,24 @@ def list_thoughts(
         order=order,
     )
     return paginate(thoughts, limit=limit, offset=offset, total=total)
+
+
+class ThoughtDeleteRequest(BaseModel):
+    ids: list[str]
+
+
+@app.delete("/profiles/{profile_id}/thoughts/{thought_id}", dependencies=[Depends(_auth)])
+def delete_thought(profile_id: str, thought_id: str) -> dict[str, int]:
+    profile = existing_profile(profile_id)
+    profile.delete_thoughts([thought_id])
+    return {"deleted": 1}
+
+
+@app.delete("/profiles/{profile_id}/thoughts", dependencies=[Depends(_auth)])
+def delete_thoughts(profile_id: str, body: ThoughtDeleteRequest) -> dict[str, int]:
+    profile = existing_profile(profile_id)
+    profile.delete_thoughts(body.ids)
+    return {"deleted": len(body.ids)}
 
 
 @app.get("/profiles/{profile_id}/notes/{note_id}/thoughts", dependencies=[Depends(_auth)])

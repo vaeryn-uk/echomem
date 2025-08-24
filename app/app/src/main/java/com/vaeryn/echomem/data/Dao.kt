@@ -89,6 +89,15 @@ interface ThoughtDao {
     @Upsert
     suspend fun insert(thought: Thought)
 
-    @Query("SELECT * FROM thoughts WHERE profileId = :profileId")
+    @Query("SELECT * FROM thoughts WHERE profileId = :profileId AND locallyDeleted = 0")
     fun getAllByProfile(profileId: String): Flow<List<Thought>>
+
+    @Query("UPDATE thoughts SET locallyDeleted = 1 WHERE id = :id")
+    suspend fun markDeleted(id: String)
+
+    @Query("SELECT * FROM thoughts WHERE locallyDeleted = 1")
+    suspend fun getAllDeleted(): List<Thought>
+
+    @Query("DELETE FROM thoughts WHERE id = :id")
+    suspend fun purge(id: String)
 }

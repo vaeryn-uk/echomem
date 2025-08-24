@@ -53,5 +53,6 @@ data class Thought(
     val dueDate: LocalDate? = null,
     val completedAt: Date? = null,
     val tags: String = "",
+    val locallyDeleted: Boolean = false,
 )
 

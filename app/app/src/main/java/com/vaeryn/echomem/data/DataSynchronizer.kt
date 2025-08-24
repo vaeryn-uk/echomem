@@ -61,6 +61,8 @@ class DataSynchronizer @Inject constructor(
 
         queue = Channel(100)
 
+        enqueueDeletedThoughts()
+
         job = scope.launch(Dispatchers.IO) {
             connMgr.state
                 .distinctUntilChanged { a, b -> a.javaClass == b.javaClass }
@@ -115,6 +117,39 @@ class DataSynchronizer @Inject constructor(
                 Log.e("EchoMem.DataSynchronizer", "Unsuccessful result from profile creation", exc)
                 throw exc
             }
+        }
+    }
+
+    private fun enqueueDeletedThoughts() {
+        scope.launch(Dispatchers.IO) {
+            for (t in db.thoughtDao().getAllDeleted()) {
+                enqueueThoughtDeletion(t)
+            }
+        }
+    }
+
+    private fun enqueueThoughtDeletion(thought: Thought) {
+        val req = connMgr
+            .httpRequest("/profiles/${thought.profileId}/thoughts/${thought.id}")
+            .delete()
+            .build()
+
+        enqueue(req) { resp, _ ->
+            if (resp.isSuccessful) {
+                db.thoughtDao().purge(thought.id)
+            } else {
+                Log.e(
+                    "EchoMem.DataSynchronizer",
+                    "Failed to delete thought ${thought.id}: HTTP ${resp.code} ${resp.message}"
+                )
+            }
+        }
+    }
+
+    fun deleteThought(thought: Thought) {
+        scope.launch(Dispatchers.IO) {
+            db.thoughtDao().markDeleted(thought.id)
+            enqueueThoughtDeletion(thought)
         }
     }
 

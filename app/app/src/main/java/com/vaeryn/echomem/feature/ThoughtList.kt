@@ -66,13 +66,14 @@ class ThoughtListViewModel @Inject constructor(
 }
 
 @Composable
-fun ThoughtList() {
+fun ThoughtList(onDelete: (t: Thought) -> Unit = {}) {
     val vm : ThoughtListViewModel = viewModel()
     val profileId by vm.prefs.profileId.collectAsStateWithLifecycle()
     val thoughts by vm.thoughtDao.getAllByProfile(profileId ?: "").collectAsStateWithLifecycle(emptyList())
 
     ThoughtList(
-        thoughts = thoughts
+        thoughts = thoughts,
+        onDelete = onDelete
     )
 }
 

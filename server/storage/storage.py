@@ -167,6 +167,10 @@ class Profile:
     def is_valid(self):
         return self.meta_path().exists()
 
+    def delete_thoughts(self, thought_ids: list[str]) -> None:
+        with self.write_to_db() as dbh:
+            dbh.delete_thoughts(thought_ids)
+
 
 class KnownFile(str, Enum):
     AUDIO = "raw.mp4"
