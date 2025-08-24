@@ -39,6 +39,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.flowOf
 import androidx.compose.ui.Alignment
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vaeryn.echomem.core.AppPreferences
 import com.vaeryn.echomem.core.PrefKey
 import com.vaeryn.echomem.feature.ProfileSelect
@@ -129,9 +130,7 @@ class MainActivity : ComponentActivity() {
         Column(modifier = Modifier.padding(16.dp)) {
             ConnectionSummary()
             Spacer(Modifier.height(8.dp))
-            ProfileSelect(
-                onProfileSelected = { profileId = prefs.getString(PrefKey.PROFILE_ID) }
-            )
+            ProfileSelect()
             Spacer(Modifier.height(16.dp))
             LazyColumn {
                 items(thoughts, key = { it.id }) { t ->
@@ -183,9 +182,7 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    fun ProfileSetupScreen(
-        onSelected: (String) -> Unit
-    ) {
+    fun ProfileSetupScreen() {
         Scaffold { inner ->
             Box(
                 modifier = Modifier
@@ -203,10 +200,7 @@ class MainActivity : ComponentActivity() {
                         style = MaterialTheme.typography.titleMedium,
                         textAlign = TextAlign.Center
                     )
-                    ProfileSelect(
-                        onProfileSelected = { onSelected(prefs.requireString(PrefKey.PROFILE_ID)) },
-                        label = "Profile"
-                    )
+                    ProfileSelect()
                     Text(
                         text = "All your notes will be stored under the active profile.",
                         style = MaterialTheme.typography.bodyLarge,
@@ -258,13 +252,11 @@ class MainActivity : ComponentActivity() {
     @Composable
     fun AppRoot() {
         val state by connMgr.state.collectAsState()
-        var activeProfile by remember { mutableStateOf(prefs.getString(PrefKey.PROFILE_ID)) }
+        val activeProfile by prefs.profileId.collectAsStateWithLifecycle()
 
         when {
             !prefs.hasEverPaired() -> PairingScreen()
-            activeProfile == null -> ProfileSetupScreen {
-                activeProfile = it
-            }
+            activeProfile == null -> ProfileSetupScreen()
             else -> MainTabs()
         }
 

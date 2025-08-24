@@ -15,12 +15,14 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,8 +32,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -52,7 +57,7 @@ import javax.inject.Inject
 class ProfileSelectViewModel @Inject constructor(
     private val dataSync: DataSynchronizer,
     private val prefs: AppPreferences,
-    private val db: AppDatabase,
+    db: AppDatabase,
 ) : ViewModel() {
     val profiles: StateFlow<List<Profile>> =
         db.profileDao().getAll() // Flow<List<Profile>>
@@ -62,32 +67,44 @@ class ProfileSelectViewModel @Inject constructor(
                 initialValue = emptyList()
             )
 
-    fun currentProfile(): String? = prefs.getString(PrefKey.PROFILE_ID)
+    val selectedProfile = prefs.profileId
 
     fun selectProfile(p: Profile) = prefs.saveStrings(mapOf(PrefKey.PROFILE_ID to p.id))
 
-    suspend fun createProfile(n: String) = dataSync.createProfile(n)
+    fun createProfile(n: String) = viewModelScope.launch {
+        dataSync.createProfile(n)
+    }
 }
 
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+fun ProfileSelect() {
+    val vm: ProfileSelectViewModel = hiltViewModel()
+    val profiles by vm.profiles.collectAsStateWithLifecycle()
+    val selected by vm.selectedProfile.collectAsStateWithLifecycle()
+
+    ProfileSelect(
+        profiles = profiles,
+        selected = selected,
+        onSelect = { profile: Profile -> vm.selectProfile(profile) },
+        onCreated = { name -> vm.createProfile(name) },
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
 fun ProfileSelect(
-    label: String = "Profile",
-    onProfileSelected: (() -> Unit)? = null
+    profiles: List<Profile>,
+    selected: String?,
+    onSelect: (profile: Profile) -> Unit = {},
+    onCreated: (name: String) -> Unit = {},
 ) {
     val context = LocalContext.current
-    val vm: ProfileSelectViewModel = hiltViewModel()
-    val profiles by vm.profiles.collectAsStateWithLifecycle(initialValue = emptyList())
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    var selected by remember {
-        mutableStateOf(profiles.firstOrNull { p -> p.id == vm.currentProfile()})
-    }
-    var createDialogState by remember { mutableStateOf("hidden") }
 
-    LaunchedEffect(profiles) {
-        selected = profiles.firstOrNull { p -> p.id == vm.currentProfile() }
-    }
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    var selected = profiles.firstOrNull { p -> p.id == selected }
+    var createDialogState by remember { mutableStateOf("hidden") }
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -102,8 +119,9 @@ fun ProfileSelect(
             TextField(
                 readOnly = true,
                 value = selected?.name ?: "Select profile",
+                textStyle = MaterialTheme.typography.titleMedium.copy(fontSize = 20.sp),
                 onValueChange = {},
-                label = { Text(label) },
+                label = { Text("Profile") },
                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
                 modifier = Modifier
                     .menuAnchor()
@@ -131,8 +149,7 @@ fun ProfileSelect(
                         text = { Text(p.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         onClick = {
                             selected = profiles.firstOrNull { profile -> profile.id == p.id }
-                            vm.selectProfile(p)
-                            onProfileSelected?.invoke()
+                            onSelect(p)
                             expanded = false // select → close
                         }
                     )
@@ -153,9 +170,8 @@ fun ProfileSelect(
                         createDialogState = "pending"
                         scope.launch {
                             try {
-                                vm.createProfile(text)
+                                onCreated(text)
                                 Toast.makeText(context, "New profile created", Toast.LENGTH_SHORT).show()
-                                onProfileSelected?.invoke()
                                 createDialogState = "hidden"
                                 expanded = false
                             } catch (e: Exception) {
