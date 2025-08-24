@@ -303,6 +303,39 @@ paths:
                     type: array
                     items:
                       type: object
+    delete:
+      summary: Delete multiple thoughts.
+      security:
+        - default: [ ]
+      parameters:
+        - name: profileId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                ids:
+                  type: array
+                  items:
+                    type: string
+      responses:
+        '200':
+          description: Number of thoughts deleted.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  deleted:
+                    type: integer
+        '404':
+          description: None of the provided IDs could be found.
   /profiles/{profileId}/notes/{noteId}:
     post:
       summary: Create a note for a profile.

@@ -213,3 +213,13 @@ class WriteDbHandle(ReadDbHandle):
     def close(self):
         self.conn.commit()
         super().close()
+
+    def delete_thoughts(self, thought_ids: list[str]) -> int:
+        if not thought_ids:
+            return 0
+
+        placeholders = ",".join("?" for _ in thought_ids)
+        sql = f"DELETE FROM thoughts WHERE id IN ({placeholders})"
+        cur = self.conn.execute(sql, thought_ids)
+
+        return cur.rowcount  # number of rows deleted

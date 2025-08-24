@@ -7,6 +7,7 @@ import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
+import java.util.Date
 
 @Dao
 interface NoteDao {
@@ -89,6 +90,18 @@ interface ThoughtDao {
     @Upsert
     suspend fun insert(thought: Thought)
 
-    @Query("SELECT * FROM thoughts WHERE profileId = :profileId")
+    @Query("SELECT * FROM thoughts WHERE profileId = :profileId AND locallyDeletedAt IS NULL")
     fun getAllByProfile(profileId: String): Flow<List<Thought>>
+
+    @Query("UPDATE thoughts SET locallyDeletedAt = :date WHERE id = :id")
+    suspend fun markDeleted(id: String, date: Date = Date())
+
+    @Query("SELECT * FROM thoughts WHERE locallyDeletedAt IS NOT NULL")
+    suspend fun getAllDeleted(): List<Thought>
+
+    @Query("DELETE FROM thoughts WHERE id = :id")
+    suspend fun purge(id: String)
+
+    @Query("SELECT COUNT(*) FROM thoughts WHERE locallyDeletedAt IS NOT NULL")
+    fun pendingDeletion() :  Flow<Int>
 }

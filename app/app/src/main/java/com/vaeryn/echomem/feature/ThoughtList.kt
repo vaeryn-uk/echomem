@@ -45,12 +45,15 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.vaeryn.echomem.core.AppPreferences
 import com.vaeryn.echomem.core.util.Date
 import com.vaeryn.echomem.data.AppDatabase
+import com.vaeryn.echomem.data.DataSynchronizer
 import com.vaeryn.echomem.data.Thought
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.launch
 import okhttp3.internal.format
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
@@ -60,9 +63,11 @@ import kotlin.math.abs
 @HiltViewModel
 class ThoughtListViewModel @Inject constructor(
     val db: AppDatabase,
-    val prefs: AppPreferences
+    val prefs: AppPreferences,
 ) : ViewModel() {
     val thoughtDao = db.thoughtDao()
+
+    fun deleteThought(t: Thought) = viewModelScope.launch { db.thoughtDao().markDeleted(t.id) }
 }
 
 @Composable
@@ -72,7 +77,8 @@ fun ThoughtList() {
     val thoughts by vm.thoughtDao.getAllByProfile(profileId ?: "").collectAsStateWithLifecycle(emptyList())
 
     ThoughtList(
-        thoughts = thoughts
+        thoughts = thoughts,
+        onDelete = { vm.deleteThought(it) }
     )
 }
 
