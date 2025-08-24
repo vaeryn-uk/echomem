@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import datetime
 import json
 import logging
 import queue
@@ -80,6 +81,7 @@ def _do_transcribe(note: Note) -> None:
 
 
 def _do_extract_thoughts(note: Note) -> None:
+    now = datetime.datetime.now(datetime.UTC)
     with note.get_text() as fh:
         thought_list = extract_thoughts(
             fh.read(),
@@ -89,7 +91,7 @@ def _do_extract_thoughts(note: Note) -> None:
         )
 
         with note.profile.write_to_db() as conn:
-            conn.upsert_thoughts(thought_list, note.note_id)
+            conn.upsert_thoughts(now, thought_list, note.note_id)
 
 
 def _worker() -> None:

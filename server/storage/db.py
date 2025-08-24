@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS thoughts (
     created_at TEXT NOT NULL,
     note_id TEXT NOT NULL,
     thought TEXT NOT NULL,
+    title TEXT NULL,
     is_todo INTEGER NOT NULL DEFAULT 0,
     due_date TEXT NULL,
     completed_at TEXT NULL,
@@ -38,6 +39,16 @@ def _str_to_datetime(s: str) -> datetime.datetime:
 
 
 def _datetime_to_str(dt: datetime.datetime) -> str:
+    """Convert a datetime object to a string."""
+    return dt.isoformat()
+
+
+def _str_to_date(s: str) -> datetime.date:
+    """Convert a string to a datetime object."""
+    return datetime.date.fromisoformat(s)
+
+
+def _date_to_str(dt: datetime.date) -> str:
     """Convert a datetime object to a string."""
     return dt.isoformat()
 
@@ -87,7 +98,7 @@ class ReadDbHandle:
         """Retrieve thoughts with optional filtering and ordering along with total count."""
 
         base_query = (
-            "SELECT id, created_at, note_id, thought, is_todo, due_date, completed_at, tags"
+            "SELECT id, created_at, note_id, thought, title, is_todo, due_date, completed_at, tags"
             " FROM thoughts"
         )
         where: list[str] = []
@@ -138,9 +149,10 @@ class ReadDbHandle:
                     "created_at": _str_to_datetime(row["created_at"]),
                     "note_id": row["note_id"],
                     "thought": row["thought"],
+                    "title": row['title'],
                     "is_todo": bool(row["is_todo"]),
                     "due_date": (
-                        _str_to_datetime(row["due_date"]) if row["due_date"] else None
+                        _str_to_date(row["due_date"]) if row["due_date"] else None
                     ),
                     "completed_at": (
                         _str_to_datetime(row["completed_at"])
@@ -172,22 +184,23 @@ class WriteDbHandle(ReadDbHandle):
             (note_id, _datetime_to_str(created_at), title),
         )
 
-    def upsert_thoughts(self, thought_list: ThoughtList, note_id: str):
+    def upsert_thoughts(self, created_at: datetime.datetime, thought_list: ThoughtList, note_id: str):
         self.conn.execute("DELETE FROM thoughts WHERE note_id = ?", (note_id,))
 
         for thought in thought_list.thoughts:
             self.conn.execute(
                 """
-                INSERT INTO thoughts(id, created_at, note_id, thought, is_todo, due_date, completed_at, tags) 
-                VALUES(?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO thoughts(id, created_at, note_id, thought, title, is_todo, due_date, completed_at, tags) 
+                VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     uuid.uuid4().hex,
-                    _datetime_to_str(datetime.datetime.now(datetime.UTC)),
+                    _datetime_to_str(created_at),
                     note_id,
                     thought.thought,
+                    thought.title,
                     thought.todo,
-                    _datetime_to_str(thought.dueDate) if thought.dueDate else None,
+                    _date_to_str(thought.dueDate) if thought.dueDate else None,
                     None,
                     (
                         "".join([f"|{tag}|" for tag in thought.tags])
