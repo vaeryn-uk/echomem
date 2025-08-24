@@ -5,6 +5,8 @@ import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -118,10 +120,9 @@ fun ProfileSelect(
         ) {
             TextField(
                 readOnly = true,
-                value = selected?.name ?: "Select profile",
+                value = if (selected != null) "Profile: ${selected?.name}" else "Select profile",
                 textStyle = MaterialTheme.typography.titleMedium.copy(fontSize = 20.sp),
                 onValueChange = {},
-                label = { Text("Profile") },
                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
                 modifier = Modifier
                     .menuAnchor()
