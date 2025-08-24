@@ -31,6 +31,7 @@ import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import javax.inject.Inject
@@ -60,8 +61,6 @@ class DataSynchronizer @Inject constructor(
         stop()
 
         queue = Channel(100)
-
-        enqueueDeletedThoughts()
 
         job = scope.launch(Dispatchers.IO) {
             connMgr.state
@@ -120,39 +119,6 @@ class DataSynchronizer @Inject constructor(
         }
     }
 
-    private fun enqueueDeletedThoughts() {
-        scope.launch(Dispatchers.IO) {
-            for (t in db.thoughtDao().getAllDeleted()) {
-                enqueueThoughtDeletion(t)
-            }
-        }
-    }
-
-    private fun enqueueThoughtDeletion(thought: Thought) {
-        val req = connMgr
-            .httpRequest("/profiles/${thought.profileId}/thoughts/${thought.id}")
-            .delete()
-            .build()
-
-        enqueue(req) { resp, _ ->
-            if (resp.isSuccessful) {
-                db.thoughtDao().purge(thought.id)
-            } else {
-                Log.e(
-                    "EchoMem.DataSynchronizer",
-                    "Failed to delete thought ${thought.id}: HTTP ${resp.code} ${resp.message}"
-                )
-            }
-        }
-    }
-
-    fun deleteThought(thought: Thought) {
-        scope.launch(Dispatchers.IO) {
-            db.thoughtDao().markDeleted(thought.id)
-            enqueueThoughtDeletion(thought)
-        }
-    }
-
     private fun enqueue(
         req: Request,
         handler: (suspend (resp: Response, body: String) -> Unit)? = null,
@@ -181,6 +147,11 @@ class DataSynchronizer @Inject constructor(
             .filter { it }               // only true -> “work available”
             .produceIn(this)             // Flow -> ReceiveChannel tied to this scope
 
+        val onDeletedThought = db.thoughtDao().pendingDeletion()
+            .distinctUntilChanged()
+            .filter { it > 0 }
+            .produceIn(this)
+
         fun runSafely(fn: suspend () -> Unit) {
             launch {
                 try { fn() }
@@ -193,6 +164,8 @@ class DataSynchronizer @Inject constructor(
                 queue.onReceive { item -> runSafely { processHttpTask(client, item) }}
 
                 onNewNote.onReceive { runSafely { uploadNextNote(client) } }
+
+                onDeletedThought.onReceive { runSafely { processThoughtDeletions() }}
 
                 // Periodically check for note uploads that have been completed
                 // and see if there is data to fetch from them yet. Locking/run-once
@@ -279,6 +252,27 @@ class DataSynchronizer @Inject constructor(
                 } catch (e : SynchronizationException) {
                     Log.e("EchoMem.DataSynchronizer", "HTTP task handler failed for $method $path", e)
                 }
+            }
+        }
+    }
+
+    private suspend fun processThoughtDeletions() {
+        // TODO: Ideally we'd batch these deletions in one request, but
+        //       then we'd have to pick out which thought was actually deleted
+        //       which the server doesn't support for now.
+        for (thought in db.thoughtDao().getAllDeleted()) {
+            val body = JSONObject().apply {
+                put("ids", JSONArray(listOf(thought.id)))
+            }.toString()
+
+            val req = connMgr
+                .httpRequest("/profiles/${thought.profileId}/thoughts")
+                .delete(RequestBody.create("application/json".toMediaType(), body))
+                .build()
+
+            enqueue(req) { resp, _ ->
+                // We only get here if the request succeeded.
+                db.thoughtDao().purge(thought.id)
             }
         }
     }

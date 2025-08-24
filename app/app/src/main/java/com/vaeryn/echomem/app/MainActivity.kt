@@ -124,7 +124,7 @@ class MainActivity : ComponentActivity() {
             Spacer(Modifier.height(8.dp))
             ProfileSelect()
             Spacer(Modifier.height(16.dp))
-            ThoughtList(onDelete = { dataSync.deleteThought(it) })
+            ThoughtList()
         }
     }
 
