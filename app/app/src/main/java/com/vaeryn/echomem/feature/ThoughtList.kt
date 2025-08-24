@@ -52,13 +52,11 @@ class ThoughtListViewModel @Inject constructor(
     val thoughtDao = db.thoughtDao()
 }
 
-@RequiresApi(Build.VERSION_CODES.O)
 @Composable
 fun ThoughtList() {
     val vm : ThoughtListViewModel = viewModel()
     val profileId by vm.prefs.profileId.collectAsStateWithLifecycle()
     val thoughts by vm.thoughtDao.getAllByProfile(profileId ?: "").collectAsStateWithLifecycle(emptyList())
-
 
     ThoughtList(
         thoughts = thoughts
@@ -80,7 +78,7 @@ fun ThoughtList(
             onDismissRequest = onDismiss,
             title = { Text("Delete item?") },
             text = {
-                Text("This action can’t be undone.\n\n" + (forDeletion?.title ?: forDeletion?.thought))
+                Text("This action can’t be undone.\n\n" + (forDeletion?.thought))
             },
             confirmButton = {
                 TextButton(

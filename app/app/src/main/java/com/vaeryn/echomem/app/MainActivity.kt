@@ -1,59 +1,59 @@
 package com.vaeryn.echomem.app
 
-import android.Manifest
-import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.annotation.RequiresApi
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
-import androidx.lifecycle.lifecycleScope
-import com.vaeryn.echomem.ui.theme.MyApplicationTheme
-import com.vaeryn.echomem.data.AppDatabase
-import com.vaeryn.echomem.data.Profile
-import com.vaeryn.echomem.core.ConnState
-import com.vaeryn.echomem.core.ConnectionManager
-import com.vaeryn.echomem.data.DataSynchronizer
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.flowOf
-import androidx.compose.ui.Alignment
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vaeryn.echomem.core.AppPreferences
+import com.vaeryn.echomem.core.ConnState
+import com.vaeryn.echomem.core.ConnectionManager
 import com.vaeryn.echomem.core.PrefKey
-import com.vaeryn.echomem.feature.ProfileSelect
 import com.vaeryn.echomem.core.Recorder
-import com.vaeryn.echomem.feature.AudioRecording
-import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.flow.Flow
+import com.vaeryn.echomem.data.AppDatabase
+import com.vaeryn.echomem.data.DataSynchronizer
 import com.vaeryn.echomem.data.SyncStatus
+import com.vaeryn.echomem.feature.AudioRecording
 import com.vaeryn.echomem.feature.ConnectionSummary
-import kotlinx.coroutines.flow.callbackFlow
+import com.vaeryn.echomem.feature.ProfileSelect
+import com.vaeryn.echomem.feature.ThoughtList
+import com.vaeryn.echomem.ui.theme.MyApplicationTheme
+import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.flow.flowOf
 import javax.inject.Inject
 
 @AndroidEntryPoint
-@RequiresApi(Build.VERSION_CODES.S)
 class MainActivity : ComponentActivity() {
     @Inject lateinit var recorder: Recorder
     @Inject lateinit var db: AppDatabase
@@ -83,7 +83,6 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    @RequiresApi(Build.VERSION_CODES.S)
     @OptIn(ExperimentalComposeUiApi::class)
     @Composable
     fun RecordScreen() {
@@ -92,7 +91,6 @@ class MainActivity : ComponentActivity() {
             profileId?.let { noteDao.getAllByProfile(it) } ?: flowOf(emptyList())
         }
         val notes by notesFlow.collectAsState(initial = emptyList())
-        Log.d("echomem", "${notes.size} total notes for $profileId")
         val awaiting = notes.count { it.syncStatus == SyncStatus.PENDING }
         val uploading = notes.count { it.syncStatus == SyncStatus.PROGRESS }
         val processing = notes.count { it.syncStatus == SyncStatus.UPLOADED }
@@ -121,22 +119,12 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     fun NotesScreen() {
-        var profileId by remember { mutableStateOf(prefs.getString(PrefKey.PROFILE_ID)) }
-        val thoughtsFlow = remember(profileId) {
-            profileId?.let { thoughtDao.getAllByProfile(it) } ?: flowOf(emptyList())
-        }
-        val thoughts by thoughtsFlow.collectAsState(initial = emptyList())
-
         Column(modifier = Modifier.padding(16.dp)) {
             ConnectionSummary()
             Spacer(Modifier.height(8.dp))
             ProfileSelect()
             Spacer(Modifier.height(16.dp))
-            LazyColumn {
-                items(thoughts, key = { it.id }) { t ->
-                    Text(t.thought)
-                }
-            }
+            ThoughtList()
         }
     }
 
