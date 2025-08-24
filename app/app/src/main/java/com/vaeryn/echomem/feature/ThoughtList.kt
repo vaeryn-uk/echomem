@@ -4,10 +4,17 @@ import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
@@ -19,6 +26,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -32,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -70,6 +79,7 @@ fun ThoughtList(
     onDelete: (t: Thought) -> Unit = {},
 ) {
     var forDeletion : Thought? by remember { mutableStateOf(null) }
+    var selectedThought : Thought? by remember { mutableStateOf(null) }
 
     if (forDeletion != null) {
         val onDismiss = { forDeletion = null }
@@ -97,6 +107,62 @@ fun ThoughtList(
         )
     }
 
+    selectedThought?.let { thought ->
+        Dialog(onDismissRequest = { selectedThought = null }) {
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.surface
+            ) {
+                Column(
+                    modifier = Modifier
+                        .padding(16.dp)
+                        .verticalScroll(rememberScrollState())
+                        .heightIn(max = 400.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = if (thought.isTodo) Icons.Outlined.PendingActions else Icons.Outlined.Lightbulb,
+                            contentDescription = "Type"
+                        )
+                        Text(
+                            text = thought.title ?: "",
+                            style = MaterialTheme.typography.titleLarge,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(start = 8.dp)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Text(
+                        text = thought.thought,
+                        style = MaterialTheme.typography.bodyLarge
+                    )
+
+                    thought.dueDate?.let { due ->
+                        Spacer(modifier = Modifier.height(8.dp))
+                        val (label, color) = dateRelativeText(due)
+                        Text(
+                            text = "Due: $label",
+                            color = color,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    TextButton(
+                        onClick = { selectedThought = null },
+                        modifier = Modifier.align(Alignment.End)
+                    ) {
+                        Text("Close")
+                    }
+                }
+            }
+        }
+    }
+
     thoughts.forEachIndexed { index, thought ->
         HorizontalDivider(
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
@@ -105,7 +171,9 @@ fun ThoughtList(
         )
 
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { selectedThought = thought },
             verticalAlignment = Alignment.CenterVertically,
         ) {
 
