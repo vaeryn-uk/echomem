@@ -36,6 +36,11 @@ fun ThoughtList_Preview() {
                     isTodo = true,
                     dueDate = LocalDate.now().plusDays(0),
                 ),
+                Thought(
+                    thought = "long test thought".repeat(200),
+                    isTodo = true,
+                    dueDate = LocalDate.now().plusDays(0),
+                ),
                 Thought(thought = "get shopping in for boys night", title="Go shopping", isTodo = true),
                 Thought(thought = "get shopping in for boys night", title="Go shopping", isTodo = false),
             )

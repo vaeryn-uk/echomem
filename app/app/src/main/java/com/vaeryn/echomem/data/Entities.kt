@@ -47,6 +47,7 @@ data class Thought(
     val noteId: String = UUID.randomUUID().toString(),
     val profileId: String = UUID.randomUUID().toString(),
     val thought: String,
+    val createdAt: Date = Date(),
     val title: String? = null,
     val isTodo: Boolean,
     val dueDate: LocalDate? = null,
