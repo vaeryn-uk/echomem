@@ -246,8 +246,8 @@ def list_thoughts(
     due_before: datetime | None = None,
     tags: list[str] | None = Query(default=None),
     order: str = "createdDate",
-    updated_after: datetime | None = None,
-    include_deleted: bool = Query(default=False),
+    updated_after: datetime | None = Query(default=None, alias="updatedAfter"),
+    include_deleted: bool = Query(default=False, alias="includeDeleted"),
 ) -> dict[str, object]:
     profile = existing_profile(profile_id)
     thoughts, total = profile.list_thoughts(

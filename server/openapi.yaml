@@ -298,6 +298,7 @@ paths:
         - name: includeDeleted
           in: query
           required: false
+          default: false
           schema:
             type: boolean
           description: Include thoughts marked as deleted.

@@ -203,28 +203,27 @@ class WriteDbHandle(ReadDbHandle):
 
         for thought in thought_list.thoughts:
             now_str = _datetime_to_str(created_at)
-            self.conn.execute(
-                """
-                INSERT INTO thoughts(id, created_at, note_id, thought, title, is_todo, due_date, completed_at, tags, deleted_at, last_updated)
-                VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)
-                """,
-                (
-                    uuid.uuid4().hex,
-                    now_str,
-                    note_id,
-                    thought.thought,
-                    thought.title,
-                    thought.todo,
-                    _date_to_str(thought.dueDate) if thought.dueDate else None,
-                    None,
-                    (
-                        "".join([f"|{tag}|" for tag in thought.tags])
-                        if thought.tags
-                        else "",
-                    ),
-                    now_str,
-                ),
-            )
+
+            params = {
+                "id": uuid.uuid4().hex,
+                "created_at": now_str,
+                "note_id": note_id,
+                "thought": thought.thought,
+                "title": thought.title,
+                "is_todo": thought.todo,
+                "due_date": _date_to_str(thought.dueDate) if thought.dueDate else None,
+                "completed_at": None,
+                "tags": "".join([f"|{tag}|" for tag in thought.tags]) if thought.tags else "",
+                "deleted_at": None,
+                "last_updated": now_str,
+            }
+
+            fields_sql = ",".join(params.keys())
+            placeholder_sql = ",".join(["?"] * len(params))
+
+            sql = f"""INSERT INTO thoughts({fields_sql}) VALUES({placeholder_sql})"""
+
+            self.conn.execute(sql, list(params.values()))
 
     def close(self):
         self.conn.commit()

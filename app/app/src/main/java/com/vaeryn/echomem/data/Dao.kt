@@ -75,6 +75,9 @@ interface ProfileDao {
     @Query("SELECT * FROM profiles")
     suspend fun list(): List<Profile>
 
+    @Query("SELECT * FROM profiles WHERE id = :id")
+    suspend fun find(id: String): Profile?
+
     @Query("DELETE FROM profiles")
     suspend fun deleteAll()
 
@@ -88,7 +91,7 @@ interface ProfileDao {
     }
 
     @Query("UPDATE profiles SET lastThoughtSync = :date WHERE id = :id")
-    suspend fun updateLastThoughtSync(id: String, date: Date)
+    suspend fun updateLastThoughtSync(id: String, date: Date = Date())
 }
 
 @Dao

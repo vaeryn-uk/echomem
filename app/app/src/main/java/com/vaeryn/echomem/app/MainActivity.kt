@@ -119,6 +119,7 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     fun NotesScreen() {
+        dataSync.syncThoughts()
         Column(modifier = Modifier.padding(16.dp)) {
             ConnectionSummary()
             Spacer(Modifier.height(8.dp))
