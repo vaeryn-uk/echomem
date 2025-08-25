@@ -34,6 +34,8 @@ import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.net.URLEncoder
+import java.util.Date
 import javax.inject.Inject
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
@@ -85,11 +87,56 @@ class DataSynchronizer @Inject constructor(
 
     fun syncProfiles() {
         enqueue(connMgr.httpRequest("/profiles").build()) { _, body ->
-            val profiles = decodeJson<ProfilesEnvelope>(body).data.map {
-                Profile(id = it.id, name = it.name)
+            val existing = db.profileDao().list()
+            val profiles = decodeJson<ProfilesEnvelope>(body).data.map { dto ->
+                val last = existing.find { it.id == dto.id }?.lastThoughtSync
+                Profile(id = dto.id, name = dto.name, lastThoughtSync = last)
             }
 
             db.profileDao().replaceAll(profiles)
+            syncThoughts()
+        }
+    }
+
+    fun syncThoughts() {
+        scope.launch(Dispatchers.IO) {
+            val profiles = db.profileDao().list()
+            for (profile in profiles) {
+                val params = mutableListOf<String>()
+                profile.lastThoughtSync?.let {
+                    val encoded = URLEncoder.encode(Converters().fromDate(it), "UTF-8")
+                    params.add("updatedAfter=$encoded")
+                    params.add("includeDeleted=true")
+                }
+                val path = buildString {
+                    append("/profiles/${profile.id}/thoughts")
+                    if (params.isNotEmpty()) append("?" + params.joinToString("&"))
+                }
+                val req = connMgr.httpRequest(path).build()
+                enqueue(req) { _, body ->
+                    val decoded = decodeJson<ThoughtsEnvelope>(body)
+                    var latest = profile.lastThoughtSync
+                    for (dto in decoded.data) {
+                        if (dto.deleted_at != null) {
+                            db.thoughtDao().purge(dto.id)
+                            val lu = Converters().toDate(dto.last_updated)
+                            if (latest == null || lu.after(latest)) {
+                                latest = lu
+                            }
+                        } else {
+                            val dao = dto.toDao()
+                            db.thoughtDao().insert(dao)
+                            val lu = dao.lastUpdated
+                            if (latest == null || lu.after(latest)) {
+                                latest = lu
+                            }
+                        }
+                    }
+                    if (latest != null) {
+                        db.profileDao().updateLastThoughtSync(profile.id, latest!!)
+                    }
+                }
+            }
         }
     }
 
@@ -192,9 +239,15 @@ class DataSynchronizer @Inject constructor(
                     // Stops us periodically polling this any longer.
                     db.noteDao().markSyncStatus(note.id, SyncStatus.COMPLETED)
 
+                    var latest: Date? = null
                     for (thought in decoded.data) {
-                        db.thoughtDao().insert(thought.toDao())
+                        val dao = thought.toDao()
+                        db.thoughtDao().insert(dao)
+                        if (latest == null || dao.lastUpdated.after(latest)) {
+                            latest = dao.lastUpdated
+                        }
                     }
+                    latest?.let { db.profileDao().updateLastThoughtSync(note.profileId, it) }
                     Log.i("EchoMem.DataSynchronizer", "Note ${note.id} has been processed by the server. Saved ${decoded.data.size} thoughts.")
                 }
             }
@@ -293,13 +346,15 @@ class DataSynchronizer @Inject constructor(
         val id: String,
         val note_id: String,
         val profile_id: String,
-        val thought: String,
+        val thought: String? = null,
         val title: String? = null,
         val created_at: String,
         val is_todo: Boolean,
         val due_date: String? = null,
         val completed_at: String? = null,
-        val tags: List<String> = emptyList()
+        val tags: List<String> = emptyList(),
+        val last_updated: String,
+        val deleted_at: String? = null,
     ) {
         @OptIn(ExperimentalTime::class)
         fun toDao(): Thought {
@@ -307,13 +362,15 @@ class DataSynchronizer @Inject constructor(
                 id,
                 note_id,
                 profile_id,
-                thought,
+                thought ?: "",
                 Converters().toDate(created_at),
                 title,
                 is_todo,
                 due_date?.let { Converters().toLocalDate(it) },
                 completed_at?.let { Converters().toDate(it) },
                 tags.joinToString(","),
+                Converters().toDate(last_updated),
+                deleted_at?.let { Converters().toDate(it) },
             )
         }
     }
@@ -321,6 +378,11 @@ class DataSynchronizer @Inject constructor(
     @Serializable
     private data class NotesThoughtsEnvelope(
         val status: String = "empty",
+        val data: List<ThoughtDto> = emptyList()
+    )
+
+    @Serializable
+    private data class ThoughtsEnvelope(
         val data: List<ThoughtDto> = emptyList()
     )
 }

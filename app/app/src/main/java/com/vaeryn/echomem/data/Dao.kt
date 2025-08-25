@@ -72,6 +72,9 @@ interface ProfileDao {
     @Query("SELECT * FROM profiles ORDER BY name DESC")
     fun getAll(): Flow<List<Profile>>
 
+    @Query("SELECT * FROM profiles")
+    suspend fun list(): List<Profile>
+
     @Query("DELETE FROM profiles")
     suspend fun deleteAll()
 
@@ -83,6 +86,9 @@ interface ProfileDao {
         deleteAll()
         upsertAll(items)
     }
+
+    @Query("UPDATE profiles SET lastThoughtSync = :date WHERE id = :id")
+    suspend fun updateLastThoughtSync(id: String, date: Date)
 }
 
 @Dao
@@ -90,7 +96,7 @@ interface ThoughtDao {
     @Upsert
     suspend fun insert(thought: Thought)
 
-    @Query("SELECT * FROM thoughts WHERE profileId = :profileId AND locallyDeletedAt IS NULL")
+    @Query("SELECT * FROM thoughts WHERE profileId = :profileId AND locallyDeletedAt IS NULL AND deletedAt IS NULL")
     fun getAllByProfile(profileId: String): Flow<List<Thought>>
 
     @Query("UPDATE thoughts SET locallyDeletedAt = :date WHERE id = :id")

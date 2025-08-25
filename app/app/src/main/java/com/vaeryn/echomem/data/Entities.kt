@@ -39,6 +39,7 @@ data class Note(
 data class Profile(
     @PrimaryKey val id: String,
     val name: String,
+    val lastThoughtSync: Date? = null,
 )
 
 @Entity(tableName = "thoughts")
@@ -53,6 +54,8 @@ data class Thought(
     val dueDate: LocalDate? = null,
     val completedAt: Date? = null,
     val tags: String = "",
+    val lastUpdated: Date = Date(),
+    val deletedAt: Date? = null,
     val locallyDeletedAt: Date? = null,
 )
 
