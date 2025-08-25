@@ -21,13 +21,15 @@ CREATE TABLE IF NOT EXISTS notes (
 CREATE TABLE IF NOT EXISTS thoughts (
     id TEXT PRIMARY KEY,
     created_at TEXT NOT NULL,
-    note_id TEXT NOT NULL,
-    thought TEXT NOT NULL,
+    note_id TEXT,
+    thought TEXT,
     title TEXT NULL,
-    is_todo INTEGER NOT NULL DEFAULT 0,
+    is_todo INTEGER DEFAULT 0,
     due_date TEXT NULL,
     completed_at TEXT NULL,
-    tags TEXT NOT NULL,
+    tags TEXT,
+    deleted_at TEXT NULL,
+    last_updated TEXT NOT NULL,
     FOREIGN KEY (note_id) REFERENCES notes(id) ON DELETE CASCADE
 );
 """
@@ -93,12 +95,14 @@ class ReadDbHandle:
         due_before: datetime.datetime | None = None,
         tags: list[str] | None = None,
         order: str = "createdDate",
-        note_id: str | None = None
+        note_id: str | None = None,
+        updated_after: datetime.datetime | None = None,
+        include_deleted: bool = False,
     ) -> tuple[list[dict[str, Any]], int]:
         """Retrieve thoughts with optional filtering and ordering along with total count."""
 
         base_query = (
-            "SELECT id, created_at, note_id, thought, title, is_todo, due_date, completed_at, tags"
+            "SELECT id, created_at, note_id, thought, title, is_todo, due_date, completed_at, tags, deleted_at, last_updated"
             " FROM thoughts"
         )
         where: list[str] = []
@@ -122,6 +126,13 @@ class ReadDbHandle:
         if note_id is not None:
             where.append("note_id = ?")
             params.append(note_id)
+
+        if updated_after is not None:
+            where.append("last_updated > ?")
+            params.append(_datetime_to_str(updated_after))
+
+        if not include_deleted:
+            where.append("deleted_at IS NULL")
 
         if order == "dueDate":
             where.append("due_date IS NOT NULL")
@@ -159,7 +170,11 @@ class ReadDbHandle:
                         if row["completed_at"]
                         else None
                     ),
-                    "tags": [t for t in row["tags"].split("|") if t],
+                    "tags": [t for t in row["tags"].split("|") if t] if row["tags"] else [],
+                    "deleted_at": (
+                        _str_to_datetime(row["deleted_at"]) if row["deleted_at"] else None
+                    ),
+                    "last_updated": _str_to_datetime(row["last_updated"]),
                 }
             )
 
@@ -183,32 +198,32 @@ class WriteDbHandle(ReadDbHandle):
             "INSERT OR REPLACE INTO notes (id, created_at, title) VALUES (?, ?, ?)",
             (note_id, _datetime_to_str(created_at), title),
         )
-
     def upsert_thoughts(self, created_at: datetime.datetime, thought_list: ThoughtList, note_id: str):
         self.conn.execute("DELETE FROM thoughts WHERE note_id = ?", (note_id,))
 
         for thought in thought_list.thoughts:
-            self.conn.execute(
-                """
-                INSERT INTO thoughts(id, created_at, note_id, thought, title, is_todo, due_date, completed_at, tags) 
-                VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    uuid.uuid4().hex,
-                    _datetime_to_str(created_at),
-                    note_id,
-                    thought.thought,
-                    thought.title,
-                    thought.todo,
-                    _date_to_str(thought.dueDate) if thought.dueDate else None,
-                    None,
-                    (
-                        "".join([f"|{tag}|" for tag in thought.tags])
-                        if thought.tags
-                        else ""
-                    ),
-                ),
-            )
+            now_str = _datetime_to_str(created_at)
+
+            params = {
+                "id": uuid.uuid4().hex,
+                "created_at": now_str,
+                "note_id": note_id,
+                "thought": thought.thought,
+                "title": thought.title,
+                "is_todo": thought.todo,
+                "due_date": _date_to_str(thought.dueDate) if thought.dueDate else None,
+                "completed_at": None,
+                "tags": "".join([f"|{tag}|" for tag in thought.tags]) if thought.tags else "",
+                "deleted_at": None,
+                "last_updated": now_str,
+            }
+
+            fields_sql = ",".join(params.keys())
+            placeholder_sql = ",".join(["?"] * len(params))
+
+            sql = f"""INSERT INTO thoughts({fields_sql}) VALUES({placeholder_sql})"""
+
+            self.conn.execute(sql, list(params.values()))
 
     def close(self):
         self.conn.commit()
@@ -219,7 +234,12 @@ class WriteDbHandle(ReadDbHandle):
             return 0
 
         placeholders = ",".join("?" for _ in thought_ids)
-        sql = f"DELETE FROM thoughts WHERE id IN ({placeholders})"
-        cur = self.conn.execute(sql, thought_ids)
+        now = _datetime_to_str(datetime.datetime.now(datetime.UTC))
+        sql = (
+            "UPDATE thoughts SET note_id = NULL, thought = NULL, title = NULL, "
+            "is_todo = NULL, due_date = NULL, completed_at = NULL, tags = NULL, "
+            "deleted_at = ?, last_updated = ? WHERE id IN (" + placeholders + ")"
+        )
+        cur = self.conn.execute(sql, [now, now, *thought_ids])
 
-        return cur.rowcount  # number of rows deleted
+        return cur.rowcount  # number of rows updated

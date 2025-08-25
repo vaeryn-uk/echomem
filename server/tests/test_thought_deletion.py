@@ -33,7 +33,10 @@ def test_delete_thought_endpoints(tmp_path):
 
     client = TestClient(app)
 
-    r = client.delete(f"/profiles/{profile_id}/thoughts/{t1}")
+    r = client.delete(
+        f"/profiles/{profile_id}/thoughts",
+        json={"ids": [t1]},
+    )
     assert r.status_code == 200
     assert r.json()["deleted"] == 1
 

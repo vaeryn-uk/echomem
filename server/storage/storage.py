@@ -146,6 +146,8 @@ class Profile:
         tags: list[str] | None = None,
         order: str = "createdDate",
         note_id: str | None = None,
+        updated_after: datetime | None = None,
+        include_deleted: bool = False,
     ):
         """Return thoughts with optional filtering and total count."""
         with self.read_from_db() as dbh:
@@ -157,6 +159,8 @@ class Profile:
                 tags=tags,
                 order=order,
                 note_id=note_id,
+                updated_after=updated_after,
+                include_deleted=include_deleted,
             )
 
         for t in thoughts:

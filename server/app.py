@@ -246,6 +246,8 @@ def list_thoughts(
     due_before: datetime | None = None,
     tags: list[str] | None = Query(default=None),
     order: str = "createdDate",
+    updated_after: datetime | None = Query(default=None, alias="updatedAfter"),
+    include_deleted: bool = Query(default=False, alias="includeDeleted"),
 ) -> dict[str, object]:
     profile = existing_profile(profile_id)
     thoughts, total = profile.list_thoughts(
@@ -255,6 +257,8 @@ def list_thoughts(
         due_before=due_before,
         tags=tags,
         order=order,
+        updated_after=updated_after,
+        include_deleted=include_deleted,
     )
     return paginate(thoughts, limit=limit, offset=offset, total=total)
 
