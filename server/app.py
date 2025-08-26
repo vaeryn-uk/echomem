@@ -297,6 +297,8 @@ def list_thoughts(
     except FileNotFoundError:
         raise HTTPException(status_code=404, detail="note not found")
 
+    ensure_daemon(SERVER_DAEMON_TIMEOUT.get())
+
     jobs = note.get_meta().get("jobs", {})
 
     if any([job.get("state") == "failed" for job in jobs.values()]):
