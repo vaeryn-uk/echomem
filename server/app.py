@@ -297,21 +297,17 @@ def list_thoughts(
     except FileNotFoundError:
         raise HTTPException(status_code=404, detail="note not found")
 
-    job_state = (
-        note.get_meta()
-        .get("jobs", {})
-        .get(JobCmd.ExtractThoughts.value, {})
-        .get("state", "")
-        if note.get_meta()
-        else ""
-    )
-    status = (
-        "complete"
-        if job_state == "done"
-        else "failed" if job_state == "failed" else "processing"
-    )
+    jobs = note.get_meta().get("jobs", {})
+
+    if any([job.get("state") == "failed" for job in jobs.values()]):
+        note_status = "failed"
+    elif jobs.get(JobCmd.ExtractThoughts.value, {}).get("state", "") == "done":
+        note_status = "complete"
+    else:
+        note_status = "processing"
+
     return {
-        **{"status": status},
+        **{"status": note_status},
         **paginate(thoughts, limit=limit, offset=offset, total=total),
     }
 
