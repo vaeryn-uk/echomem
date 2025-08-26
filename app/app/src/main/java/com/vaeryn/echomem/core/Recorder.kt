@@ -24,7 +24,6 @@ class Recorder @Inject constructor(
         fun maxAmplitude() : Int
     }
 
-    @RequiresApi(Build.VERSION_CODES.S)
     fun start(): Recording {
         val noteId = UUID.randomUUID().toString()
         val filename = "$noteId.m4a"

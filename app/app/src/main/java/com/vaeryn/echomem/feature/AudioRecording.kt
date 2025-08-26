@@ -132,7 +132,6 @@ class AudioRecordingViewModel @Inject constructor(
 }
 
 @Composable
-@RequiresApi(Build.VERSION_CODES.S)
 fun AudioRecording() {
     val vm : AudioRecordingViewModel = hiltViewModel()
     val isRecording by vm.isRecording.collectAsState()
@@ -243,12 +242,14 @@ fun AudioRecording() {
                 if (isRecording) {
                     Icon(
                         imageVector = Icons.Default.Stop,
-                        contentDescription = "Stop Recording"
+                        contentDescription = "Stop Recording",
+                        modifier = Modifier.size(48.dp),
                     )
                 } else {
                     Icon(
                         imageVector = Icons.Default.Mic,
-                        contentDescription = "Start Recording"
+                        contentDescription = "Start Recording",
+                        modifier = Modifier.size(48.dp),
                     )
                 }
             }
