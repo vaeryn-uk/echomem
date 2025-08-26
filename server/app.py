@@ -297,10 +297,18 @@ def list_thoughts(
     except FileNotFoundError:
         raise HTTPException(status_code=404, detail="note not found")
 
+    job_state = (
+        note.get_meta()
+        .get("jobs", {})
+        .get(JobCmd.ExtractThoughts.value, {})
+        .get("state", "")
+        if note.get_meta()
+        else ""
+    )
     status = (
         "complete"
-        if note.get_meta() and note.get_meta().get("jobs", {}).get(JobCmd.ExtractThoughts.value, {}).get("state", "") == "done"
-        else "processing"
+        if job_state == "done"
+        else "failed" if job_state == "failed" else "processing"
     )
     return {
         **{"status": status},

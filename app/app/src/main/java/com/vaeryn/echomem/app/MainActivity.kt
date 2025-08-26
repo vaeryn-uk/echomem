@@ -94,6 +94,7 @@ class MainActivity : ComponentActivity() {
         val awaiting = notes.count { it.syncStatus == SyncStatus.PENDING }
         val uploading = notes.count { it.syncStatus == SyncStatus.PROGRESS }
         val processing = notes.count { it.syncStatus == SyncStatus.UPLOADED }
+        val failures = notes.count { it.syncStatus == SyncStatus.FAILED }
 
         Column(modifier = Modifier.padding(16.dp)) {
             ConnectionSummary()
@@ -103,8 +104,12 @@ class MainActivity : ComponentActivity() {
             AudioRecording()
             Spacer(Modifier.weight(1.0f))
 
-            val text = if (awaiting + uploading + processing > 0) {
-                "$awaiting pending, $uploading uploading, $processing processing"
+            val text = if (awaiting + uploading + processing + failures > 0) {
+                var summary = "$awaiting pending, $uploading uploading, $processing processing"
+                if (failures > 0) {
+                    summary += ", $failures failures"
+                }
+                summary
             } else {
                 "No uploads pending"
             }
