@@ -34,7 +34,7 @@ failed experiments; retro with the data team the week after launch.
         # If we have a due date, it should be in the future.
         if t.dueDate is not None:
             assert isinstance(t.dueDate, datetime.date)
-            assert t.dueDate >= datetime.datetime.now(datetime.UTC)
+            assert t.dueDate >= datetime.date.today()
 
     # --- Content signals (not exact wording) ---
     # At least one TODO about onboarding/mockups
