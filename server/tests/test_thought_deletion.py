@@ -25,22 +25,24 @@ def test_delete_thought_endpoints(tmp_path):
         for tid in (t1, t2, t3):
             dbh.conn.execute(
                 """
-                INSERT INTO thoughts(id, created_at, note_id, thought, title, is_todo, due_date, completed_at, tags)
-                VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO thoughts(id, created_at, note_id, thought, title, is_todo, due_date, completed_at, tags, last_updated)
+                VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (tid, now.isoformat(), note_id, "hello", None, 0, None, None, ""),
+                (tid, now.isoformat(), note_id, "hello", None, 0, None, None, "", now.isoformat()),
             )
 
     client = TestClient(app)
 
-    r = client.delete(
+    r = client.request(
+        "DELETE",
         f"/profiles/{profile_id}/thoughts",
         json={"ids": [t1]},
     )
     assert r.status_code == 200
     assert r.json()["deleted"] == 1
 
-    r = client.delete(
+    r = client.request(
+        "DELETE",
         f"/profiles/{profile_id}/thoughts",
         json={"ids": [t2, t3]},
     )
