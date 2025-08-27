@@ -4,12 +4,14 @@
 from __future__ import annotations
 
 import datetime
-import json
 import logging
 import queue
 import socket
 import threading
 import time
+import fcntl
+import atexit
+import sys
 
 from server.config import (
     DAEMON_HOST,
@@ -20,17 +22,19 @@ from server.config import (
 from server.llm import ModelOptions
 from server.logging import init_logging
 from server.storage.storage import KnownFile, Note, Profile
+from server import jobs_db
 
 from .job import Job, JobCmd
 from .thought_extraction import extract_thoughts
 from .transcribe import transcribe
 
-_jobs: queue.Queue[Job] = queue.Queue()
+_jobs: queue.Queue[str] = queue.Queue()
 _running = threading.Event()
+_lock_file = None
 
 
 def _receiver() -> None:
-    """Accept JSON commands over a TCP socket and enqueue them."""
+    """Accept job IDs over a TCP socket and enqueue them."""
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as srv:
         srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         srv.bind((DAEMON_HOST.get(), DAEMON_PORT.get()))
@@ -50,16 +54,9 @@ def _receiver() -> None:
                     data += chunk
                 if not data:
                     continue
-                try:
-                    msg = json.loads(data.decode("utf-8"))
-                    try:
-                        job = Job.from_json_dict(msg)
-                    except ValueError:
-                        logging.exception(f"ignoring invalid job: {msg}")
-                        continue
-                    _jobs.put(job)
-                except json.JSONDecodeError:
-                    continue
+                job_id = data.decode("utf-8").strip()
+                if job_id:
+                    _jobs.put(job_id)
 
 
 def _do_transcribe(note: Note) -> None:
@@ -100,10 +97,15 @@ def _worker() -> None:
 
     while _running.is_set():
         try:
-            job = _jobs.get(timeout=1.0)
+            job_id = _jobs.get(timeout=1.0)
         except queue.Empty:
             pass
         else:
+            job = jobs_db.claim(job_id)
+            if not job:
+                logging.warning(f"no job found for id {job_id}")
+                continue
+
             logging.info(f"processing job: {job}")
             start = time.perf_counter()
 
@@ -136,7 +138,8 @@ def _worker() -> None:
                 success_count += 1
 
                 for sub in job.subsequent_jobs():
-                    _jobs.put(sub)
+                    sub_id = jobs_db.enqueue(sub)
+                    _jobs.put(sub_id)
             except Exception:
                 job.fail()
                 fail_count += 1
@@ -146,6 +149,8 @@ def _worker() -> None:
 
             if note:
                 note.update_job(job)
+
+            jobs_db.delete(job_id)
 
 
         # Check every loop iteration if we need to log
@@ -158,7 +163,29 @@ def _worker() -> None:
 
 def main() -> None:
     init_logging("daemon")
+    global _lock_file
+    _lock_file = open("daemon.lock", "w")
+    try:
+        fcntl.flock(_lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        logging.error("daemon already running")
+        sys.exit(1)
+
+    def _release_lock() -> None:
+        global _lock_file
+        if _lock_file is not None:
+            try:
+                fcntl.flock(_lock_file, fcntl.LOCK_UN)
+            finally:
+                _lock_file.close()
+                _lock_file = None
+
+    atexit.register(_release_lock)
+
     _running.set()
+    for job_id in jobs_db.processing_jobs():
+        _jobs.put(job_id)
+
     recv_thread = threading.Thread(target=_receiver, daemon=True)
     recv_thread.start()
     try:
@@ -168,3 +195,4 @@ def main() -> None:
     finally:
         _running.clear()
         recv_thread.join()
+        _release_lock()

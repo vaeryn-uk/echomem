@@ -1,4 +1,3 @@
-import json
 import logging
 import socket
 import subprocess
@@ -8,6 +7,7 @@ import atexit
 
 from server.config import DAEMON_HOST, DAEMON_PORT
 from server.daemon.job import Job
+from server import jobs_db
 
 _exit_registered = False
 _daemon_proc: Popen | None = None
@@ -61,6 +61,7 @@ def send_to_daemon(job_to_send: Job, timeout : float) -> None:
     """
     Send a job to the daemon managed by the calling process.
     """
+    job_id = jobs_db.enqueue(job_to_send)
     ensure_daemon(timeout)
 
     try:
@@ -68,6 +69,6 @@ def send_to_daemon(job_to_send: Job, timeout : float) -> None:
             (DAEMON_HOST.get(), DAEMON_PORT.get()),
             timeout=timeout,
         ) as sock:
-            sock.sendall(json.dumps(job_to_send.to_json_dict()).encode("utf-8"))
+            sock.sendall(job_id.encode("utf-8"))
     except OSError:
         logging.exception("failed to send message to daemon")
