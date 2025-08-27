@@ -106,10 +106,10 @@ def _worker() -> None:
         else:
             job = jobs_db.claim(job_id)
             if not job:
-                logging.warning(f"no job found for id {job_id}")
+                logging.warning(f"No job found for id {job_id}")
                 continue
 
-            logging.info(f"processing job: {job}")
+            logging.info(f"Processing job: {job}")
             start = time.perf_counter()
 
             profile = Profile(job.profile, create_if_not_exists=False)
@@ -130,13 +130,13 @@ def _worker() -> None:
                 elif job.cmd == JobCmd.ExtractThoughts:
                     _do_extract_thoughts(note)
                 else:
-                    logging.warning(f"ignoring unknown job cmd `{job.cmd.value}`")
+                    logging.warning(f"Ignoring unknown job cmd `{job.cmd.value}`")
                     continue
 
                 job.done()
 
                 logging.info(
-                    f"completed job in {time.perf_counter() - start:.4f}s: {job}"
+                    f"Completed job in {time.perf_counter() - start:.4f}s: {job}"
                 )
                 success_count += 1
 
@@ -147,19 +147,20 @@ def _worker() -> None:
                 job.fail()
                 fail_count += 1
                 logging.exception(
-                    f"job processing failed in {time.perf_counter() - start:.4f}s: {job} "
+                    f"Job processing failed in {time.perf_counter() - start:.4f}s: {job} "
                 )
 
             if note:
                 note.update_job(job)
 
+            # Whatever the outcome, the job cannot be processed again.
             jobs_db.delete(job_id)
 
         # Check every loop iteration if we need to log
         now = time.perf_counter()
         if now - last_log_time >= DAEMON_LOG_FREQUENCY.get():
             logging.info(
-                f"job count since last log: (success={success_count}, fail={fail_count})"
+                f"Job count since last log: (success={success_count}, fail={fail_count})"
             )
             success_count, fail_count = 0, 0
             last_log_time = now
@@ -172,7 +173,7 @@ def main() -> None:
     try:
         portalocker.lock(_lock_file, portalocker.LOCK_EX | portalocker.LOCK_NB)
     except portalocker.LockException:
-        logging.error("daemon already running")
+        logging.error("daemon already running (daemon.lock is locked)")
         sys.exit(1)
 
     def _release_lock() -> None:
@@ -188,6 +189,7 @@ def main() -> None:
 
     _running.set()
     for job_id in jobs_db.processing_jobs():
+        logging.info(f"Detected incomplete job from previous daemon. re-queueing: {job_id}")
         _jobs.put(job_id)
 
     recv_thread = threading.Thread(target=_receiver, daemon=True)

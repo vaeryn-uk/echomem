@@ -64,3 +64,5 @@ echomem.log*
 echomem.*yaml
 echomem*.key
 echomem*.pem
+jobs.sqlite*
+daemon.lock

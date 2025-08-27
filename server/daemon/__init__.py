@@ -43,8 +43,12 @@ def ensure_daemon(timeout: float) -> None:
     except OSError:
         pass
 
+    logging.info("Server detected no daemon running: starting new daemon")
+
     # spawn daemon in same working directory
     _daemon_proc = subprocess.Popen(["echomem-daemon"])
+
+    logging.info(f"Daemon started with pid {_daemon_proc.pid}")
 
     # wait a moment for daemon to come up
     for _ in range(10):
