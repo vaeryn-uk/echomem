@@ -9,7 +9,7 @@ import queue
 import socket
 import threading
 import time
-import fcntl
+import portalocker
 import atexit
 import sys
 
@@ -17,7 +17,8 @@ from server.config import (
     DAEMON_HOST,
     DAEMON_PORT,
     THOUGHT_EXTRACTION_LLM_MODEL,
-    THOUGHT_EXTRACTION_LLM_URL, DAEMON_LOG_FREQUENCY,
+    THOUGHT_EXTRACTION_LLM_URL,
+    DAEMON_LOG_FREQUENCY,
 )
 from server.llm import ModelOptions
 from server.logging import init_logging
@@ -65,7 +66,9 @@ def _do_transcribe(note: Note) -> None:
     transcription = transcribe(audio_path)
 
     if not transcription:
-        raise RuntimeError(f"empty transcription received from LLM for (profile={note.profile.id}, note={note.note_id})")
+        raise RuntimeError(
+            f"empty transcription received from LLM for (profile={note.profile.id}, note={note.note_id})"
+        )
 
     with note.lock():
         note.update_meta(
@@ -152,11 +155,12 @@ def _worker() -> None:
 
             jobs_db.delete(job_id)
 
-
         # Check every loop iteration if we need to log
         now = time.perf_counter()
         if now - last_log_time >= DAEMON_LOG_FREQUENCY.get():
-            logging.info(f"job count since last log: (success={success_count}, fail={fail_count})")
+            logging.info(
+                f"job count since last log: (success={success_count}, fail={fail_count})"
+            )
             success_count, fail_count = 0, 0
             last_log_time = now
 
@@ -166,8 +170,8 @@ def main() -> None:
     global _lock_file
     _lock_file = open("daemon.lock", "w")
     try:
-        fcntl.flock(_lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
+        portalocker.lock(_lock_file, portalocker.LOCK_EX | portalocker.LOCK_NB)
+    except portalocker.LockException:
         logging.error("daemon already running")
         sys.exit(1)
 
@@ -175,7 +179,7 @@ def main() -> None:
         global _lock_file
         if _lock_file is not None:
             try:
-                fcntl.flock(_lock_file, fcntl.LOCK_UN)
+                portalocker.unlock(_lock_file)
             finally:
                 _lock_file.close()
                 _lock_file = None
