@@ -33,6 +33,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.ByteArrayInputStream
+import java.io.IOException
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.NetworkInterface
@@ -286,6 +287,8 @@ class ConnectionManager @Inject constructor(
         val pem = prefs.getString(PrefKey.TRUSTED_CA) ?: return null
         return safeHttpsClient(pem)
     }
+
+    fun tryHttpRequest(path: String) = runCatching { httpRequest(path) }.getOrNull()
 
     fun httpRequest(path: String): Request.Builder {
         val base = baseUrl()
@@ -542,7 +545,8 @@ class ConnectionManager @Inject constructor(
             val services = jmdns.list(MDNS_SERVICE_TYPE, remaining)
 
             for (svc in services) {
-                val discovery = checkDiscovery(svc.name, svc.type, svc.inetAddresses.asList(), svc.port)
+                val discovery =
+                    checkDiscovery(svc.name, svc.type, svc.inetAddresses.asList(), svc.port)
 
                 if (discovery != null) {
                     return@withContext discovery
@@ -550,6 +554,9 @@ class ConnectionManager @Inject constructor(
             }
 
             // none matched
+            return@withContext null
+        } catch (e: IOException) {
+            Log.e("EchoMem.ConnectionManager", "Failure during active discovery", e)
             return@withContext null
         } finally {
             runCatching { jmdns.close() }

@@ -137,7 +137,7 @@ def _worker() -> None:
 
                 for sub in job.subsequent_jobs():
                     _jobs.put(sub)
-            except RuntimeError:
+            except Exception:
                 job.fail()
                 fail_count += 1
                 logging.exception(

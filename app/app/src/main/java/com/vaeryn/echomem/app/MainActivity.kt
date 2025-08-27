@@ -47,6 +47,7 @@ import com.vaeryn.echomem.data.SyncStatus
 import com.vaeryn.echomem.feature.AudioRecording
 import com.vaeryn.echomem.feature.ConnectionSummary
 import com.vaeryn.echomem.feature.ProfileSelect
+import com.vaeryn.echomem.feature.SyncSummary
 import com.vaeryn.echomem.feature.ThoughtList
 import com.vaeryn.echomem.ui.theme.MyApplicationTheme
 import dagger.hilt.android.AndroidEntryPoint
@@ -86,15 +87,6 @@ class MainActivity : ComponentActivity() {
     @OptIn(ExperimentalComposeUiApi::class)
     @Composable
     fun RecordScreen() {
-        val profileId by prefs.profileId.collectAsState()
-        val notesFlow = remember(profileId) {
-            profileId?.let { noteDao.getAllByProfile(it) } ?: flowOf(emptyList())
-        }
-        val notes by notesFlow.collectAsState(initial = emptyList())
-        val awaiting = notes.count { it.syncStatus == SyncStatus.PENDING }
-        val uploading = notes.count { it.syncStatus == SyncStatus.PROGRESS }
-        val processing = notes.count { it.syncStatus == SyncStatus.UPLOADED }
-
         Column(modifier = Modifier.padding(16.dp)) {
             ConnectionSummary()
             Spacer(Modifier.height(8.dp))
@@ -102,18 +94,7 @@ class MainActivity : ComponentActivity() {
             Spacer(Modifier.height(16.dp))
             AudioRecording()
             Spacer(Modifier.weight(1.0f))
-
-            val text = if (awaiting + uploading + processing > 0) {
-                "$awaiting pending, $uploading uploading, $processing processing"
-            } else {
-                "No uploads pending"
-            }
-
-            Text(
-                modifier = Modifier.fillMaxWidth(),
-                text = text,
-                textAlign = TextAlign.Center,
-            )
+            SyncSummary()
         }
     }
 

@@ -443,7 +443,7 @@ paths:
                     $ref: '#/components/schemas/PaginationMeta'
                   status:
                     description: "Are the list of thoughts finalized?"
-                    enum: ["processing", "complete"]
+                    enum: ["processing", "complete", "failed"]
                   data:
                     $ref: '#/components/schemas/Thoughts'
         '404':

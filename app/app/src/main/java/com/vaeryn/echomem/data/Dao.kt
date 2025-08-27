@@ -7,6 +7,7 @@ import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import java.util.Date
 
 @Dao
@@ -45,8 +46,10 @@ interface NoteDao {
     """)
     suspend fun markSyncStatus(id: String, status: SyncStatus)
 
-    @Query("SELECT COUNT(*) FROM notes WHERE syncStatus = 'PENDING'")
-    fun pendingCount(): Flow<Int>
+    fun pendingCount(): Flow<Int> = statusCount(SyncStatus.PENDING)
+
+    @Query("SELECT COUNT(*) FROM notes WHERE syncStatus = :status")
+    fun statusCount(status : SyncStatus) : Flow<Int>
 
     @Transaction
     suspend fun claimNextForUpload(): Note? {

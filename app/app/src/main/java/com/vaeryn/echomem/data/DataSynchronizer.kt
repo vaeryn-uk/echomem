@@ -97,11 +97,10 @@ class DataSynchronizer @Inject constructor(
         }
     }
 
-    fun syncThoughts() = scope.launch { queueSyncThoughts() }
+    fun syncThoughts() = scope.launch(Dispatchers.IO) { queueSyncThoughts() }
 
     private suspend fun queueSyncThoughts() {
         val profile = prefs.profileId.value?.let { db.profileDao().find(it) } ?: return
-
         val params = mutableListOf<String>()
 
         profile.lastThoughtSync?.let {
@@ -115,7 +114,9 @@ class DataSynchronizer @Inject constructor(
             if (params.isNotEmpty()) append("?" + params.joinToString("&"))
         }
 
-        val req = connMgr.httpRequest(path).build()
+        // We may not have a base URL yet to make requests; just bail for now.
+        val req = connMgr.tryHttpRequest(path)?.build() ?: return
+
         enqueue(req) { _, body ->
             val decoded = decodeJson<ThoughtsEnvelope>(body)
             var latest = profile.lastThoughtSync
@@ -256,7 +257,16 @@ class DataSynchronizer @Inject constructor(
                         }
                     }
                     latest?.let { db.profileDao().updateLastThoughtSync(note.profileId, it) }
-                    Log.i("EchoMem.DataSynchronizer", "Note ${note.id} has been processed by the server. Saved ${decoded.data.size} thoughts.")
+                    Log.i(
+                        "EchoMem.DataSynchronizer",
+                        "Note ${note.id} has been processed by the server. Saved ${decoded.data.size} thoughts."
+                    )
+                } else if (decoded.status == "failed") {
+                    db.noteDao().markSyncStatus(note.id, SyncStatus.FAILED)
+                    Log.w(
+                        "EchoMem.DataSynchronizer",
+                        "Note ${note.id} failed to process on the server."
+                    )
                 }
             }
         }
