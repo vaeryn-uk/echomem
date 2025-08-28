@@ -4,42 +4,53 @@
 from __future__ import annotations
 
 import atexit
-import ctypes
-import os
-import string
-import threading
 from datetime import UTC, datetime
 import logging
+import os
 from random import choices
+import string
 from typing import Any, Optional, Tuple
 import uuid
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import Response
-from fastapi.security import HTTPBasic, HTTPBasicCredentials
+from fastapi.security import HTTPBasic
 from pydantic import BaseModel
 
 import server.network
 from server.network import MDNSService
+from server.network.security import (
+    CA_CERT_FILE,
+    ca_fingerprint,
+    generate_server_cert,
+    init_ca,
+)
 from server.storage.storage import (
     KnownFile,
-    Profile, all_profiles,
+    Profile,
+    all_profiles,
 )
 
 from .config import (
-    SERVER_NO_HTTPS,
+    OLLAMA_AUTOSTART,
+    SERVER_CA_EXPIRY_DAYS,
     SERVER_DAEMON_TIMEOUT,
     SERVER_HOST,
+    SERVER_ID,
+    SERVER_NAME,
+    SERVER_NO_HTTPS,
+    SERVER_NO_MDNS,
     SERVER_PORT,
     arg_parser,
-    resolved_dict, SERVER_NAME, write_to_file, SERVER_NO_MDNS, SERVER_ID, reload_config, SERVER_CA_EXPIRY_DAYS
+    reload_config,
+    resolved_dict,
+    write_to_file,
 )
 from .daemon import ensure_daemon, send_to_daemon
 from .daemon.job import Job, JobCmd
 from .logging import init_logging
 from .pagination import paginate
-from server.network.security import CA_CERT_FILE, init_ca, generate_server_cert, ca_fingerprint
-from .user_io import prompt_for_input, display_info
+from .user_io import display_info, prompt_for_input
 
 app = FastAPI()
 security = HTTPBasic()
@@ -393,6 +404,10 @@ def main() -> None:
     import uvicorn
 
     _ = arg_parser().parse_args()  # Just validating.
+
+    if OLLAMA_AUTOSTART.get():
+        from .ollama import ensure_ollama
+        ensure_ollama()
 
     ensure_daemon(SERVER_DAEMON_TIMEOUT.get())
 

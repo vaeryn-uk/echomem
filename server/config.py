@@ -438,3 +438,20 @@ SERVER_NO_INTERACTIVE_TTY = ConfigVar[bool](
     type=bool,
     help="Should the server make command line interactive requests to the user?",
 )
+
+OLLAMA_EXECUTABLE = ConfigVar[str](
+    "server.ollama_executable",
+    default="%appdata%\\Local\\Programs\\Ollama\\ollama app.exe",
+    type=str,
+    help="Path to the Ollama executable.",
+)
+
+OLLAMA_AUTOSTART = ConfigVar[bool](
+    "server.ollama_autostart",
+    default=False,
+    type=bool,
+    help=(
+        "Automatically start Ollama and pull the thought extraction model if it is missing. "
+        "Uses THOUGHT_EXTRACTION_LLM_URL as the Ollama API base URL."
+    ),
+)
