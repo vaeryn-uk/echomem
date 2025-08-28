@@ -399,15 +399,17 @@ def _init_server_identity():
 def main() -> None:
     init_logging("server")
 
+    if OLLAMA_AUTOSTART.get():
+        from .ollama import ensure_ollama
+        logging.info("Ollama autostart requested. Checking if Ollama is installed and running. This may take a few seconds.")
+        ensure_ollama()
+        logging.info("Ollama autostart completed successfully.")
+
     _init_server_identity()
 
     import uvicorn
 
     _ = arg_parser().parse_args()  # Just validating.
-
-    if OLLAMA_AUTOSTART.get():
-        from .ollama import ensure_ollama
-        ensure_ollama()
 
     ensure_daemon(SERVER_DAEMON_TIMEOUT.get())
 
