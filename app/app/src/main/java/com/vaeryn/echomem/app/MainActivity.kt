@@ -13,8 +13,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
+import androidx.compose.material.icons.filled.FormatListBulleted
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -182,19 +188,19 @@ class MainActivity : ComponentActivity() {
                     NavigationBarItem(
                         selected = selected == 0,
                         onClick = { selected = 0 },
-                        icon = { Text("R") },
+                        icon = { Icon(Icons.Filled.Mic, contentDescription = "Record") },
                         label = { Text("Record") }
                     )
                     NavigationBarItem(
                         selected = selected == 1,
                         onClick = { selected = 1 },
-                        icon = { Text("N") },
+                        icon = { Icon(Icons.AutoMirrored.Filled.FormatListBulleted, contentDescription = "Notes") },
                         label = { Text("Notes") }
                     )
                     NavigationBarItem(
                         selected = selected == 2,
                         onClick = { selected = 2 },
-                        icon = { Text("S") },
+                        icon = { Icon(Icons.Filled.Settings, contentDescription = "Settings") },
                         label = { Text("Settings") }
                     )
                 }
