@@ -74,4 +74,5 @@ dependencies {
     implementation(libs.hilt.navigation.compose)
     implementation(libs.androidx.material.icons.core)   // check Compose version
     implementation(libs.material.icons.extended)
+    implementation(libs.androidx.navigation.compose)
 }

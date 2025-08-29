@@ -3,6 +3,7 @@ package com.vaeryn.echomem.feature
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -64,14 +65,14 @@ class SyncSummaryViewModel @Inject constructor(
 }
 
 @Composable
-fun SyncSummary() {
+fun SyncSummary(onFailedClick : () -> Unit = {}) {
     val vm : SyncSummaryViewModel = hiltViewModel()
     val uploading by vm.uploading.collectAsStateWithLifecycle()
     val progress by vm.progress.collectAsStateWithLifecycle()
     val uploaded by vm.uploaded.collectAsStateWithLifecycle()
     val failed by vm.failed.collectAsStateWithLifecycle()
 
-    return SyncSummary(uploading, progress, uploaded, failed)
+    return SyncSummary(uploading, progress, uploaded, failed, onFailedClick)
 }
 
 @Composable
@@ -80,6 +81,7 @@ fun SyncSummary(
     progress : Int,
     uploaded : Int,
     failed : Int,
+    onFailedClick : () -> Unit = {},
 ) {
     val pending = uploading + progress
 
@@ -112,7 +114,9 @@ fun SyncSummary(
 
         if (failed > 0) {
             Card(
-                modifier = Modifier.padding(2.dp),
+                modifier = Modifier
+                    .padding(2.dp)
+                    .clickable { onFailedClick() },
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
             ) {

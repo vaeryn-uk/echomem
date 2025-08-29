@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
@@ -72,7 +73,7 @@ class ThoughtListViewModel @Inject constructor(
 
 @Composable
 fun ThoughtList() {
-    val vm : ThoughtListViewModel = viewModel()
+    val vm : ThoughtListViewModel = hiltViewModel()
     val profileId by vm.prefs.profileId.collectAsStateWithLifecycle()
     val thoughts by vm.thoughtDao.getAllByProfile(profileId ?: "").collectAsStateWithLifecycle(emptyList())
 
@@ -250,7 +251,7 @@ fun ThoughtDialog(
 
                 Column(
                     modifier = Modifier
-                        .weight(1f, fill=false)      // take remaining space if we have text
+                        .weight(1f, fill = false)      // take remaining space if we have text
                         .fillMaxWidth()
                         .verticalScroll(scroll)      // only this part scrolls
                 ) {

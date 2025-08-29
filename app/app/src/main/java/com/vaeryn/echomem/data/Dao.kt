@@ -65,6 +65,12 @@ interface NoteDao {
 
     @Query("SELECT * FROM notes WHERE syncStatus = :status")
     suspend fun getAllByStatus(status : SyncStatus) : List<Note>
+
+    @Query("SELECT * FROM notes WHERE syncStatus = :status ORDER BY createdAt DESC")
+    fun getAllByStatusFlow(status: SyncStatus): Flow<List<Note>>
+
+    @Query("DELETE FROM notes WHERE id = :id")
+    suspend fun delete(id: String)
 }
 
 @Dao
