@@ -12,6 +12,7 @@ activityCompose = "1.8.0"
 composeBom = "2024.09.00"
 materialIconsCore = "1.7.5"
 materialIconsExtended = "1.7.5"
+navigationCompose = "2.9.3"
 okhttp = "4.12.0"
 room = "2.7.2"
 composeMaterialCore = "1.4.1"
@@ -21,6 +22,7 @@ hiltNavigationCompose = "1.2.0"
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 androidx-material-icons-core = { module = "androidx.compose.material:material-icons-core", version.ref = "materialIconsCore" }
+androidx-navigation-compose = { module = "androidx.navigation:navigation-compose", version.ref = "navigationCompose" }
 jmdns = { module = "org.jmdns:jmdns", version.ref = "jmdns" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitVersion" }

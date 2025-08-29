@@ -2,6 +2,7 @@ package com.vaeryn.echomem.feature.settings
 
 import android.media.MediaPlayer
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -9,12 +10,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -74,47 +78,62 @@ class FailedRecordingsViewModel @Inject constructor(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun FailedRecordingsPage(vm: FailedRecordingsViewModel = hiltViewModel()) {
+fun FailedRecordingsPage(
+    vm: FailedRecordingsViewModel = hiltViewModel(),
+    onBack: () -> Unit,
+) {
     val failed by vm.failed.collectAsStateWithLifecycle()
 
-    if (failed.isEmpty()) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("No failed recordings")
-        }
-    } else {
-        LazyColumn {
-            items(failed) { note ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    val duration = (note.duration * 1000).roundToInt().toDuration(DurationUnit.MILLISECONDS)
-                    val durationStr = duration.toComponents { minutes, seconds, _ ->
-                        String.format(Locale.getDefault(), "%02d:%02d", minutes, seconds)
-                    }
+    Column(Modifier.fillMaxSize()) {
+        TopAppBar(
+            title = { Text("Failed Recordings") },
+            navigationIcon = {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                }
+            }
+        )
 
-                    Text(
-                        Date.format(java.util.Date(note.createdAt)),
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    Text(
-                        "($durationStr)",
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    IconButton(onClick = { vm.play(note) }) {
-                        Icon(Icons.Filled.PlayArrow, contentDescription = "Play")
-                    }
-                    IconButton(onClick = { vm.delete(note) }) {
-                        Icon(
-                            Icons.Filled.Delete,
-                            contentDescription = "Delete",
-                            tint = MaterialTheme.colorScheme.error
+        if (failed.isEmpty()) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("No failed recordings")
+            }
+        } else {
+            LazyColumn {
+                items(failed) { note ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val duration = (note.duration * 1000).roundToInt().toDuration(DurationUnit.MILLISECONDS)
+                        val durationStr = duration.toComponents { minutes, seconds, _ ->
+                            String.format(Locale.getDefault(), "%02d:%02d", minutes, seconds)
+                        }
+
+                        Text(
+                            Date.format(java.util.Date(note.createdAt)),
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyMedium
                         )
+                        Text(
+                            "($durationStr)",
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        IconButton(onClick = { vm.play(note) }) {
+                            Icon(Icons.Filled.PlayArrow, contentDescription = "Play")
+                        }
+                        IconButton(onClick = { vm.delete(note) }) {
+                            Icon(
+                                Icons.Filled.Delete,
+                                contentDescription = "Delete",
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        }
                     }
                 }
             }

@@ -9,13 +9,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
-import androidx.compose.material.icons.filled.FormatListBulleted
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
@@ -30,32 +28,34 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.navigation
+import androidx.navigation.compose.rememberNavController
+import com.vaeryn.echomem.app.MainActivity.Routes.SETTINGS_HOME
 import com.vaeryn.echomem.core.AppPreferences
 import com.vaeryn.echomem.core.ConnState
 import com.vaeryn.echomem.core.ConnectionManager
-import com.vaeryn.echomem.core.PrefKey
 import com.vaeryn.echomem.core.Recorder
 import com.vaeryn.echomem.data.AppDatabase
 import com.vaeryn.echomem.data.DataSynchronizer
-import com.vaeryn.echomem.data.SyncStatus
 import com.vaeryn.echomem.feature.AudioRecording
 import com.vaeryn.echomem.feature.ConnectionSummary
 import com.vaeryn.echomem.feature.ProfileSelect
 import com.vaeryn.echomem.feature.SyncSummary
 import com.vaeryn.echomem.feature.ThoughtList
-import com.vaeryn.echomem.feature.settings.SettingsScreen
+import com.vaeryn.echomem.feature.settings.FailedRecordingsPage
+import com.vaeryn.echomem.feature.settings.SettingsHome
 import com.vaeryn.echomem.ui.theme.MyApplicationTheme
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.flow.flowOf
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -65,8 +65,14 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var prefs: AppPreferences
     @Inject lateinit var connMgr: ConnectionManager
     @Inject lateinit var dataSync: DataSynchronizer
-    private val noteDao by lazy { db.noteDao() }
-    private val thoughtDao by lazy { db.thoughtDao() }
+
+    private object Routes {
+        const val RECORD = "record"
+        const val NOTES = "notes"
+        const val SETTINGS_ROOT = "settings"
+        const val SETTINGS_HOME = "settings/home"
+        const val SETTINGS_FAILED_RECORDINGS = "settings/failed"
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -90,7 +96,7 @@ class MainActivity : ComponentActivity() {
 
     @OptIn(ExperimentalComposeUiApi::class)
     @Composable
-    fun RecordScreen() {
+    fun RecordScreen(navController: NavController) {
         Column(modifier = Modifier.padding(16.dp)) {
             ConnectionSummary()
             Spacer(Modifier.height(8.dp))
@@ -98,7 +104,9 @@ class MainActivity : ComponentActivity() {
             Spacer(Modifier.height(16.dp))
             AudioRecording()
             Spacer(Modifier.weight(1.0f))
-            SyncSummary()
+            SyncSummary(
+                onFailedClick = { navController.navigate(Routes.SETTINGS_FAILED_RECORDINGS) }
+            )
         }
     }
 
@@ -181,25 +189,43 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     fun MainTabs() {
-        var selected by remember { mutableStateOf(0) }
+        val nav = rememberNavController()
+        val backStack by nav.currentBackStackEntryAsState()
+        val current = backStack?.destination?.route
+
         Scaffold(
             bottomBar = {
                 NavigationBar {
                     NavigationBarItem(
-                        selected = selected == 0,
-                        onClick = { selected = 0 },
+                        selected = current == Routes.RECORD,
+                        onClick = {
+                            nav.navigate(Routes.RECORD) {
+                                popUpTo(nav.graph.startDestinationId) { inclusive = false }
+                                launchSingleTop = true
+                            }
+                        },
                         icon = { Icon(Icons.Filled.Mic, contentDescription = "Record") },
                         label = { Text("Record") }
                     )
                     NavigationBarItem(
-                        selected = selected == 1,
-                        onClick = { selected = 1 },
+                        selected = current == Routes.NOTES,
+                        onClick = {
+                            nav.navigate(Routes.NOTES) {
+                                popUpTo(nav.graph.startDestinationId) { inclusive = false }
+                                launchSingleTop = true
+                            }
+                        },
                         icon = { Icon(Icons.AutoMirrored.Filled.FormatListBulleted, contentDescription = "Notes") },
                         label = { Text("Notes") }
                     )
                     NavigationBarItem(
-                        selected = selected == 2,
-                        onClick = { selected = 2 },
+                        selected = current == SETTINGS_HOME,
+                        onClick = {
+                            nav.navigate(SETTINGS_HOME) {
+                                popUpTo(nav.graph.startDestinationId) { inclusive = false }
+                                launchSingleTop = true
+                            }
+                        },
                         icon = { Icon(Icons.Filled.Settings, contentDescription = "Settings") },
                         label = { Text("Settings") }
                     )
@@ -207,10 +233,31 @@ class MainActivity : ComponentActivity() {
             }
         ) { inner ->
             Box(modifier = Modifier.padding(inner)) {
-                when (selected) {
-                    0 -> RecordScreen()
-                    1 -> NotesScreen()
-                    2 -> SettingsScreen()
+                NavHost(
+                    navController = nav,
+                    startDestination = Routes.RECORD
+                ) {
+                    composable(Routes.RECORD) { RecordScreen(navController = nav) }
+                    composable(Routes.NOTES) { NotesScreen() }
+
+                    // Settings nested graph
+                    navigation(
+                        startDestination = SETTINGS_HOME,
+                        route = Routes.SETTINGS_ROOT
+                    ) {
+                        composable(SETTINGS_HOME) {
+                            SettingsHome(
+                                onOpenFailedRecordings = {
+                                    nav.navigate(Routes.SETTINGS_FAILED_RECORDINGS)
+                                }
+                            )
+                        }
+                        composable(Routes.SETTINGS_FAILED_RECORDINGS) {
+                            FailedRecordingsPage(
+                                onBack = { nav.navigateUp() }
+                            )
+                        }
+                    }
                 }
             }
         }
