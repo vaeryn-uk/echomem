@@ -34,7 +34,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
+import java.util.Locale
 import javax.inject.Inject
+import kotlin.math.roundToInt
+import kotlin.time.DurationUnit
+import kotlin.time.toDuration
 
 @HiltViewModel
 class FailedRecordingsViewModel @Inject constructor(
@@ -87,8 +91,18 @@ fun FailedRecordingsPage(vm: FailedRecordingsViewModel = hiltViewModel()) {
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    val duration = (note.duration * 1000).roundToInt().toDuration(DurationUnit.MILLISECONDS)
+                    val durationStr = duration.toComponents { minutes, seconds, _ ->
+                        String.format(Locale.getDefault(), "%02d:%02d", minutes, seconds)
+                    }
+
                     Text(
                         Date.format(java.util.Date(note.createdAt)),
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Text(
+                        "($durationStr)",
                         modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.bodyMedium
                     )

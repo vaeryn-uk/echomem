@@ -32,6 +32,7 @@ data class Note(
     val syncStatus: SyncStatus = SyncStatus.PENDING,
     val syncedAt: Long? = null,
     val profileId: String,
+    // Duration in seconds.
     val duration: Float,
 )
 
