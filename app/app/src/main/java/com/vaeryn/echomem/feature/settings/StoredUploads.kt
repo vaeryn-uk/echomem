@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalCoroutinesApi::class)
+
 package com.vaeryn.echomem.feature.settings
 
 import android.media.MediaPlayer
@@ -13,14 +15,22 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -33,8 +43,11 @@ import com.vaeryn.echomem.data.AppDatabase
 import com.vaeryn.echomem.data.Note
 import com.vaeryn.echomem.data.SyncStatus
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
@@ -48,10 +61,20 @@ import kotlin.time.toDuration
 class StoredUploadsViewModel @Inject constructor(
     db: AppDatabase,
 ) : ViewModel() {
+
     private val noteDao = db.noteDao()
-    val failed: StateFlow<List<Note>> = noteDao
-        .getAllByStatusFlow(SyncStatus.FAILED)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    // the selected status
+    val selectedStatus = MutableStateFlow(SyncStatus.FAILED)
+
+    // notes matching the selected status
+    val notes: StateFlow<List<Note>> = selectedStatus
+        .flatMapLatest { status -> noteDao.getAllByStatusFlow(status) }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList()
+        )
 
     private var player: MediaPlayer? = null
 
@@ -84,7 +107,8 @@ fun StoredUploadsPage(
     vm: StoredUploadsViewModel = hiltViewModel(),
     onBack: () -> Unit,
 ) {
-    val failed by vm.failed.collectAsStateWithLifecycle()
+    val status by vm.selectedStatus.collectAsState()
+    val notes by vm.notes.collectAsState()
 
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
@@ -96,13 +120,38 @@ fun StoredUploadsPage(
             }
         )
 
-        if (failed.isEmpty()) {
+        var expanded by rememberSaveable { mutableStateOf(false) }
+
+        ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
+            OutlinedTextField(
+                value = status.name,
+                onValueChange = {}, // read-only
+                readOnly = true,
+                label = { Text("Status") },
+                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
+                modifier = Modifier.menuAnchor().fillMaxWidth()
+            )
+
+            ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                SyncStatus.entries.forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text(option.name) },
+                        onClick = {
+                            vm.selectedStatus.value = option
+                            expanded = false
+                        }
+                    )
+                }
+            }
+        }
+
+        if (notes.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("No failed recordings")
+                Text("No stored uploads")
             }
         } else {
             LazyColumn {
-                items(failed) { note ->
+                items(notes, key = { it.id }) { note ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
