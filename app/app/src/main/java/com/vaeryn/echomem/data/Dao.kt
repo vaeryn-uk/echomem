@@ -111,8 +111,8 @@ interface ThoughtDao {
     @Query("SELECT * FROM thoughts WHERE profileId = :profileId AND locallyDeletedAt IS NULL AND deletedAt IS NULL")
     fun getAllByProfile(profileId: String): Flow<List<Thought>>
 
-    @Query("UPDATE thoughts SET locallyDeletedAt = :date WHERE id = :id")
-    suspend fun markDeleted(id: String, date: Date = Date())
+    @Query("UPDATE thoughts SET locallyDeletedAt = :date WHERE id IN (:id)")
+    suspend fun markDeleted(id: List<String>, date: Date = Date())
 
     @Query("SELECT * FROM thoughts WHERE locallyDeletedAt IS NOT NULL")
     suspend fun getAllDeleted(): List<Thought>

@@ -45,7 +45,7 @@ import kotlin.time.DurationUnit
 import kotlin.time.toDuration
 
 @HiltViewModel
-class FailedRecordingsViewModel @Inject constructor(
+class StoredUploadsViewModel @Inject constructor(
     db: AppDatabase,
 ) : ViewModel() {
     private val noteDao = db.noteDao()
@@ -80,15 +80,15 @@ class FailedRecordingsViewModel @Inject constructor(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun FailedRecordingsPage(
-    vm: FailedRecordingsViewModel = hiltViewModel(),
+fun StoredUploadsPage(
+    vm: StoredUploadsViewModel = hiltViewModel(),
     onBack: () -> Unit,
 ) {
     val failed by vm.failed.collectAsStateWithLifecycle()
 
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
-            title = { Text("Failed Recordings") },
+            title = { Text("Stored Recordings") },
             navigationIcon = {
                 IconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")

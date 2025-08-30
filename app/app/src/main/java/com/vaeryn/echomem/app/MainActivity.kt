@@ -52,7 +52,7 @@ import com.vaeryn.echomem.feature.ConnectionSummary
 import com.vaeryn.echomem.feature.ProfileSelect
 import com.vaeryn.echomem.feature.SyncSummary
 import com.vaeryn.echomem.feature.ThoughtList
-import com.vaeryn.echomem.feature.settings.FailedRecordingsPage
+import com.vaeryn.echomem.feature.settings.StoredUploadsPage
 import com.vaeryn.echomem.feature.settings.SettingsHome
 import com.vaeryn.echomem.ui.theme.MyApplicationTheme
 import dagger.hilt.android.AndroidEntryPoint
@@ -253,7 +253,7 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                         composable(Routes.SETTINGS_FAILED_RECORDINGS) {
-                            FailedRecordingsPage(
+                            StoredUploadsPage(
                                 onBack = { nav.navigateUp() }
                             )
                         }

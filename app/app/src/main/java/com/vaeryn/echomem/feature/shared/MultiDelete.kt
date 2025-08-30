@@ -43,8 +43,7 @@ data class SingleDeleteContent(
 )
 
 class MultiDeleteController<T>(
-    val onDeleteSingle: (item : T) -> Unit,
-    val onDeleteMulti: (items : List<T>) -> Unit,
+    val onDelete: (items : List<T>) -> Unit,
     val singleDialog: (item : T) -> SingleDeleteContent,
 ) {
     private val scheduled : MutableList<T> = mutableStateListOf()
@@ -53,7 +52,7 @@ class MultiDeleteController<T>(
     private var multiDeleteActioned by mutableStateOf(false)
 
     @Composable
-    fun Dialog() {
+    fun DeleteDialog() {
         MultiSelectionActions()
 
         if (single != null) {
@@ -115,7 +114,7 @@ class MultiDeleteController<T>(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        onDeleteSingle(item)
+                        onDelete(listOf(item))
                         onDismiss()
                     },
                     colors = ButtonDefaults.textButtonColors(
@@ -140,7 +139,7 @@ class MultiDeleteController<T>(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        onDeleteMulti(items)
+                        onDelete(items)
                         onDismiss()
                     },
                     colors = ButtonDefaults.textButtonColors(

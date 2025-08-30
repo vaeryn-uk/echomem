@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -61,102 +62,108 @@ class ThoughtListViewModel @Inject constructor(
 ) : ViewModel() {
     val thoughtDao = db.thoughtDao()
 
-    fun deleteThought(t: Thought) = viewModelScope.launch { db.thoughtDao().markDeleted(t.id) }
+    fun deleteThoughts(t: List<Thought>) = viewModelScope.launch {
+        db.thoughtDao().markDeleted(t.map { it.id })
+    }
 }
 
 @Composable
-fun ThoughtList() {
+fun ThoughtList(modifier: Modifier = Modifier) {
     val vm : ThoughtListViewModel = hiltViewModel()
     val profileId by vm.prefs.profileId.collectAsStateWithLifecycle()
     val thoughts by vm.thoughtDao.getAllByProfile(profileId ?: "").collectAsStateWithLifecycle(emptyList())
 
     ThoughtList(
         thoughts = thoughts,
-        onDelete = { vm.deleteThought(it) }
+        onDelete = { vm.deleteThoughts(it) }
     )
 }
 
 @Composable
 fun ThoughtList(
+    modifier: Modifier = Modifier,
     thoughts: List<Thought>,
     showDueDate: Boolean = true,
-    onDelete: (t: Thought) -> Unit = {},
+    onDelete: (t: List<Thought>) -> Unit = {},
 ) {
-    val multiDelete : MultiDeleteController<Thought> = remember {
-        MultiDeleteController(
-            onDeleteSingle = onDelete,
-            onDeleteMulti = {},
-            singleDialog = { thought ->
-                SingleDeleteContent(text="This action can’t be undone.\n\n" + (thought.thought))
-            }
-        )
-    }
-    var selectedThought : Thought? by remember { mutableStateOf(null) }
-
-    multiDelete.Dialog()
-
-    selectedThought?.let { ThoughtDialog(it, { selectedThought = null }) }
-
-    thoughts.forEachIndexed { index, thought ->
-        HorizontalDivider(
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
-            thickness = 1.dp,
-            modifier = Modifier.padding(vertical = 2.dp)
-        )
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { selectedThought = thought },
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-
-            Icon(
-                imageVector = if (thought.isTodo) Icons.Outlined.PendingActions else Icons.Outlined.Lightbulb,
-                contentDescription = "Type"
-            )
-
-            Text(
-                text = thought.title ?: thought.thought,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .weight(1.0f)
-                    .padding(4.dp),
-                style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp),
-            )
-
-            if (showDueDate && thought.dueDate != null) {
-                val (label, color) = dateRelativeText(thought.dueDate)
-                Box(
-                    modifier = Modifier
-                        .border(
-                            width = 1.dp,
-                            color = color,
-                            shape = RoundedCornerShape(50)    // pill shape
-                        )
-                        .background(
-                            color = color.copy(alpha = 0.3f),
-                            shape = RoundedCornerShape(50),    // pill shape
-                        )
-                        .padding(horizontal = 8.dp, vertical = 2.dp)
-                ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelSmall
-                    )
+    Column (
+        modifier = modifier.fillMaxHeight()
+    ) {
+        val multiDelete : MultiDeleteController<Thought> = remember {
+            MultiDeleteController(
+                onDelete = onDelete,
+                singleDialog = { thought ->
+                    SingleDeleteContent(text="This action can’t be undone.\n\n" + (thought.thought))
                 }
-            }
-
-            multiDelete.ItemIcon(thought)
+            )
         }
+        var selectedThought : Thought? by remember { mutableStateOf(null) }
 
-        if (index == thoughts.lastIndex) {
+        multiDelete.DeleteDialog()
+
+        selectedThought?.let { ThoughtDialog(it, { selectedThought = null }) }
+
+        thoughts.forEachIndexed { index, thought ->
             HorizontalDivider(
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
                 thickness = 1.dp,
                 modifier = Modifier.padding(vertical = 2.dp)
             )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { selectedThought = thought },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+
+                Icon(
+                    imageVector = if (thought.isTodo) Icons.Outlined.PendingActions else Icons.Outlined.Lightbulb,
+                    contentDescription = "Type"
+                )
+
+                Text(
+                    text = thought.title ?: thought.thought,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1.0f)
+                        .padding(4.dp),
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp),
+                )
+
+                if (showDueDate && thought.dueDate != null) {
+                    val (label, color) = dateRelativeText(thought.dueDate)
+                    Box(
+                        modifier = Modifier
+                            .border(
+                                width = 1.dp,
+                                color = color,
+                                shape = RoundedCornerShape(50)    // pill shape
+                            )
+                            .background(
+                                color = color.copy(alpha = 0.3f),
+                                shape = RoundedCornerShape(50),    // pill shape
+                            )
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                }
+
+                multiDelete.ItemIcon(thought)
+            }
+
+            if (index == thoughts.lastIndex) {
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
+                    thickness = 1.dp,
+                    modifier = Modifier.padding(vertical = 2.dp)
+                )
+            }
         }
     }
 }
