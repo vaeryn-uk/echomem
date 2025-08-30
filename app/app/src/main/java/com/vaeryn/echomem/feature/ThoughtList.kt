@@ -1,7 +1,5 @@
 package com.vaeryn.echomem.feature
 
-import android.os.Build
-import androidx.annotation.RequiresApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,14 +15,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.PendingActions
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -47,15 +41,14 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.vaeryn.echomem.core.AppPreferences
 import com.vaeryn.echomem.core.util.Date
 import com.vaeryn.echomem.data.AppDatabase
-import com.vaeryn.echomem.data.DataSynchronizer
 import com.vaeryn.echomem.data.Thought
+import com.vaeryn.echomem.feature.shared.MultiDeleteController
+import com.vaeryn.echomem.feature.shared.SingleDeleteContent
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
-import okhttp3.internal.format
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import javax.inject.Inject
@@ -89,34 +82,18 @@ fun ThoughtList(
     showDueDate: Boolean = true,
     onDelete: (t: Thought) -> Unit = {},
 ) {
-    var forDeletion : Thought? by remember { mutableStateOf(null) }
-    var selectedThought : Thought? by remember { mutableStateOf(null) }
-
-    if (forDeletion != null) {
-        val onDismiss = { forDeletion = null }
-
-        AlertDialog(
-            onDismissRequest = onDismiss,
-            title = { Text("Delete item?") },
-            text = {
-                Text("This action can’t be undone.\n\n" + (forDeletion?.thought))
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onDelete(forDeletion!!)
-                        onDismiss()
-                    },
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error
-                    )
-                ) { Text("Delete") }
-            },
-            dismissButton = {
-                TextButton(onClick = onDismiss) { Text("Cancel") }
+    val multiDelete : MultiDeleteController<Thought> = remember {
+        MultiDeleteController(
+            onDeleteSingle = onDelete,
+            onDeleteMulti = {},
+            singleDialog = { thought ->
+                SingleDeleteContent(text="This action can’t be undone.\n\n" + (thought.thought))
             }
         )
     }
+    var selectedThought : Thought? by remember { mutableStateOf(null) }
+
+    multiDelete.Dialog()
 
     selectedThought?.let { ThoughtDialog(it, { selectedThought = null }) }
 
@@ -171,15 +148,7 @@ fun ThoughtList(
                 }
             }
 
-            IconButton(
-                onClick = { forDeletion = thought }
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Delete,
-                    contentDescription = "Delete",
-                    tint = MaterialTheme.colorScheme.error,
-                )
-            }
+            multiDelete.ItemIcon(thought)
         }
 
         if (index == thoughts.lastIndex) {
