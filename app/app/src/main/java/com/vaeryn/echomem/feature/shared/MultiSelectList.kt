@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -27,13 +28,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -62,13 +63,37 @@ object MultiSelectList {
 
     data class Action<T>(
         val verb : String,
-        val icon: ImageVector,
-        val iconTint: Color? = null,
+        val icon: @Composable (description: String, item: T?) -> Unit,
         val execute : (items : List<T>) -> Unit,
         val confirmSingleText: ((item : T) -> String)? = null,
         val confirmMultiText: ((count: Int) -> String)? = null,
         val supportsMulti: Boolean = true,
     )
+
+    /**
+     * Convenience for a delete action.
+     */
+    fun <T> deleteAction(
+        itemDescription: (item: T) -> String,
+        execute : (items : List<T>) -> Unit,
+        colorScheme : ColorScheme,
+    ): Action<T> {
+        return Action(
+            verb = "Delete",
+            execute = execute,
+            icon = { description, _ ->
+                Icon(
+                    imageVector = Icons.Default.Delete,
+                    contentDescription = description,
+                    tint = colorScheme.error,
+                )
+            },
+            confirmSingleText = { "This action cannot be undone.\n\n" + (itemDescription(it)) },
+            confirmMultiText = { count ->
+                "Are you sure you want to delete the $count selected items?\n\nThis cannot be undone."
+            },
+        )
+    }
 
     data class Detail<T> (
         val header : (@Composable RowScope.(item : T) -> Unit)? = null,
@@ -77,6 +102,7 @@ object MultiSelectList {
     )
 
     data class Handler<T>(
+        val emptyText : String,
         val title : (item : T) -> String,
         val detail : Detail<T>? = null,
         val extra : (@Composable (item : T) -> Unit)? = null,
@@ -90,6 +116,14 @@ object MultiSelectList {
         modifier: Modifier = Modifier,
         actions: List<Action<T>> = emptyList(),
     ) {
+        if (items.isEmpty()) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(handler.emptyText)
+            }
+
+            return
+        }
+
         var pressedItem: T? by remember { mutableStateOf(null) }
         var activeAction: Action<T>? by remember { mutableStateOf(null) }
         val multiSelected: MutableList<T> = remember { mutableStateListOf() }
@@ -196,10 +230,9 @@ object MultiSelectList {
                                                 multiSelected.add(item)
                                             }
                                         } else {
-                                            activeAction = action
-
                                             if (action.confirmSingleText != null) {
                                                 singleSelectedItem = item
+                                                activeAction = action
                                             } else {
                                                 action.execute(listOf(item))
                                             }
@@ -215,12 +248,8 @@ object MultiSelectList {
                             contentAlignment = Alignment.Center
                         ) {
                             if (activeAction == null || singleSelectedItem != null) {
-                                Icon(
-                                    imageVector = action.icon,
-                                    contentDescription = action.verb,
-                                    tint = action.iconTint ?: LocalContentColor.current,
-                                )
-                            } else if (activeAction?.supportsMulti ?: false && singleSelectedItem == null) {
+                                action.icon(action.verb, item)
+                            } else if (activeAction?.supportsMulti ?: false) {
                                 Checkbox(checked = item in multiSelected, onCheckedChange = null)
                             }
                         }
@@ -239,9 +268,9 @@ object MultiSelectList {
     }
 
     @Composable
-    private fun MultiSelectActions(
+    private fun <T> MultiSelectActions(
         verb: String,
-        icon: ImageVector,
+        icon: @Composable (description: String, item: T?) -> Unit,
         onCancel: () -> Unit,
         onConfirm: () -> Unit,
     ) {
@@ -281,11 +310,7 @@ object MultiSelectList {
                     onClick = onConfirm,
                     label = { Text("$verb all") },
                     leadingIcon = {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = verb,
-                            modifier = Modifier.size(18.dp)
-                        )
+                        icon(verb, null)
                     },
                 )
             }
@@ -368,7 +393,7 @@ object MultiSelectList {
             onDismiss = onDismiss,
             onConfirm = {
                 action.execute(listOf(item))
-                onDismiss
+                onDismiss()
             }
         )
     }
@@ -386,7 +411,7 @@ object MultiSelectList {
             onDismiss = onDismiss,
             onConfirm = {
                 action.execute(items)
-                onDismiss
+                onDismiss()
             }
         )
     }

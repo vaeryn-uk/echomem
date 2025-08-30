@@ -2,10 +2,15 @@ package com.vaeryn.echomem.data
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import com.vaeryn.echomem.core.util.Date as EchoMemDate
 import com.vaeryn.echomem.feature.ProfileSelect
 import java.time.LocalDate
 import java.util.Date
+import java.util.Locale
 import java.util.UUID
+import kotlin.math.roundToInt
+import kotlin.time.DurationUnit
+import kotlin.time.toDuration
 
 // Represents a locally stored audio note
 // createdAt and duration are recorded when a note is saved
@@ -32,9 +37,19 @@ data class Note(
     val syncStatus: SyncStatus = SyncStatus.PENDING,
     val syncedAt: Long? = null,
     val profileId: String,
-    // Duration in seconds.
     val duration: Float,
-)
+) {
+    fun durationStr() = (duration * 1000)
+        .roundToInt()
+        .toDuration(DurationUnit.MILLISECONDS)
+        .toComponents { minutes, seconds, _ ->
+            String.format(Locale.getDefault(), "%02d:%02d", minutes, seconds)
+        }
+
+    fun createdStr() = EchoMemDate.format(Date(createdAt))
+
+    fun description() = createdStr() + " (" + durationStr() + ")"
+}
 
 @Entity(tableName = "profiles")
 data class Profile(

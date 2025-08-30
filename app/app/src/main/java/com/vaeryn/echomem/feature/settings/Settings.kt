@@ -47,7 +47,7 @@ fun SettingsHome(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Failed Recordings", style = MaterialTheme.typography.titleMedium)
+                    Text("Stored uploads", style = MaterialTheme.typography.titleMedium)
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                         contentDescription = null

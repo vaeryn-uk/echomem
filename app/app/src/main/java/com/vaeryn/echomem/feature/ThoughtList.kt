@@ -81,7 +81,9 @@ fun ThoughtList(
                     Text(
                         text = Date.format(thought.createdAt),
                         style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.weight(1f).padding(start = 8.dp)
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(start = 8.dp)
                     )
                 },
                 text = { it.thought },
@@ -127,18 +129,14 @@ fun ThoughtList(
                     contentDescription = "Type"
                 )
             },
+            emptyText = "No notes stored"
         ),
         actions = listOf(
-            MultiSelectList.Action(
-                verb = "Delete",
-                icon = Icons.Default.Delete,
-                iconTint = MaterialTheme.colorScheme.error,
+            MultiSelectList.deleteAction(
                 execute = onDelete,
-                confirmSingleText = { "This action can’t be undone.\n\n" + (it.thought) },
-                confirmMultiText = { count ->
-                    "Are you sure you want to delete the $count selected items?\n\nThis cannot be undone."
-                }
-            )
+                colorScheme = MaterialTheme.colorScheme,
+                itemDescription = { it.thought },
+            ),
         )
     )
 }

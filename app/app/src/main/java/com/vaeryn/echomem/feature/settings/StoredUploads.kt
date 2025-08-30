@@ -3,26 +3,26 @@
 package com.vaeryn.echomem.feature.settings
 
 import android.media.MediaPlayer
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -36,12 +36,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
-import com.vaeryn.echomem.core.util.Date
 import com.vaeryn.echomem.data.AppDatabase
 import com.vaeryn.echomem.data.Note
 import com.vaeryn.echomem.data.SyncStatus
+import com.vaeryn.echomem.feature.shared.MultiSelectList
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -51,11 +50,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
-import java.util.Locale
 import javax.inject.Inject
-import kotlin.math.roundToInt
-import kotlin.time.DurationUnit
-import kotlin.time.toDuration
 
 @HiltViewModel
 class StoredUploadsViewModel @Inject constructor(
@@ -66,6 +61,9 @@ class StoredUploadsViewModel @Inject constructor(
 
     // the selected status
     val selectedStatus = MutableStateFlow(SyncStatus.FAILED)
+
+    private val _playing = MutableStateFlow<Note?>(null)
+    val playing: StateFlow<Note?> = _playing
 
     // notes matching the selected status
     val notes: StateFlow<List<Note>> = selectedStatus
@@ -78,21 +76,32 @@ class StoredUploadsViewModel @Inject constructor(
 
     private var player: MediaPlayer? = null
 
-    fun play(note: Note) {
+    fun playOrStop(note: Note) {
         player?.release()
-        player = MediaPlayer().apply {
-            setDataSource(note.filePath)
-            prepare()
-            start()
+
+        if (!isPlaying(note)) {
+            _playing.value = note
+            player = MediaPlayer().apply {
+                setDataSource(note.filePath)
+                prepare()
+                start()
+            }
+        } else {
+            _playing.value = null
         }
     }
 
-    fun delete(note: Note) = viewModelScope.launch {
-        player?.takeIf { it.isPlaying }?.stop()
+    fun isPlaying(note: Note?) = note != null && _playing.value == note
+
+    fun delete(note: Note) {
+        _playing.value = null
         player?.release()
         player = null
-        File(note.filePath).delete()
-        noteDao.delete(note.id)
+
+        viewModelScope.launch {
+            File(note.filePath).delete()
+            noteDao.delete(note.id)
+        }
     }
 
     override fun onCleared() {
@@ -112,7 +121,37 @@ fun StoredUploadsPage(
 
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
-            title = { Text("Stored Recordings") },
+            title = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    var expanded by rememberSaveable { mutableStateOf(false) }
+
+                    Text("Stored uploads")
+
+                    Box {
+                        AssistChip(
+                            onClick = { expanded = true },
+                            label = { Text(status.name) },
+                            leadingIcon = { Icon(Icons.Default.FilterList, null, Modifier.size(18.dp)) }
+                        )
+
+                        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                            SyncStatus.entries.forEach { option ->
+                                DropdownMenuItem(
+                                    text = { Text(option.name) },
+                                    onClick = {
+                                        vm.selectedStatus.value = option
+                                        expanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            },
             navigationIcon = {
                 IconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -120,72 +159,35 @@ fun StoredUploadsPage(
             }
         )
 
-        var expanded by rememberSaveable { mutableStateOf(false) }
+        MultiSelectList.Content(
+            items = notes,
+            handler = MultiSelectList.Handler(
+                emptyText = "No stored uploads",
+                title = { it.description() },
+            ),
+            actions = listOf(
+                MultiSelectList.Action(
+                    verb = "Play",
+                    icon = { description, item ->
+                        val playing by vm.playing.collectAsState()
+                        val isPlaying = playing != null && playing?.id == item?.id
 
-        ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
-            OutlinedTextField(
-                value = status.name,
-                onValueChange = {}, // read-only
-                readOnly = true,
-                label = { Text("Status") },
-                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
-                modifier = Modifier.menuAnchor().fillMaxWidth()
+                        Icon(
+                            imageVector = if (isPlaying) Icons.Default.Stop else Icons.Default.PlayArrow,
+                            contentDescription = description,
+                            tint = LocalContentColor.current
+                        )
+                    },
+                    execute = { vm.playOrStop(it.first()) },
+                    supportsMulti = false,
+                ),
+
+                MultiSelectList.deleteAction(
+                    itemDescription = { it.description() },
+                    execute = { it.map { note -> vm.delete(note) }},
+                    colorScheme = MaterialTheme.colorScheme,
+                ),
             )
-
-            ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                SyncStatus.entries.forEach { option ->
-                    DropdownMenuItem(
-                        text = { Text(option.name) },
-                        onClick = {
-                            vm.selectedStatus.value = option
-                            expanded = false
-                        }
-                    )
-                }
-            }
-        }
-
-        if (notes.isEmpty()) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("No stored uploads")
-            }
-        } else {
-            LazyColumn {
-                items(notes, key = { it.id }) { note ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        val duration = (note.duration * 1000).roundToInt().toDuration(DurationUnit.MILLISECONDS)
-                        val durationStr = duration.toComponents { minutes, seconds, _ ->
-                            String.format(Locale.getDefault(), "%02d:%02d", minutes, seconds)
-                        }
-
-                        Text(
-                            Date.format(java.util.Date(note.createdAt)),
-                            modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        Text(
-                            "($durationStr)",
-                            modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        IconButton(onClick = { vm.play(note) }) {
-                            Icon(Icons.Filled.PlayArrow, contentDescription = "Play")
-                        }
-                        IconButton(onClick = { vm.delete(note) }) {
-                            Icon(
-                                Icons.Filled.Delete,
-                                contentDescription = "Delete",
-                                tint = MaterialTheme.colorScheme.error
-                            )
-                        }
-                    }
-                }
-            }
-        }
+        )
     }
 }

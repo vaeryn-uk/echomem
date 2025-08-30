@@ -71,7 +71,7 @@ class MainActivity : ComponentActivity() {
         const val NOTES = "notes"
         const val SETTINGS_ROOT = "settings"
         const val SETTINGS_HOME = "settings/home"
-        const val SETTINGS_FAILED_RECORDINGS = "settings/failed"
+        const val SETTINGS_UPLOADS = "settings/uploads"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -105,7 +105,7 @@ class MainActivity : ComponentActivity() {
             AudioRecording()
             Spacer(Modifier.weight(1.0f))
             SyncSummary(
-                onFailedClick = { navController.navigate(Routes.SETTINGS_FAILED_RECORDINGS) }
+                onFailedClick = { navController.navigate(Routes.SETTINGS_UPLOADS) }
             )
         }
     }
@@ -248,11 +248,11 @@ class MainActivity : ComponentActivity() {
                         composable(SETTINGS_HOME) {
                             SettingsHome(
                                 onOpenFailedRecordings = {
-                                    nav.navigate(Routes.SETTINGS_FAILED_RECORDINGS)
+                                    nav.navigate(Routes.SETTINGS_UPLOADS)
                                 }
                             )
                         }
-                        composable(Routes.SETTINGS_FAILED_RECORDINGS) {
+                        composable(Routes.SETTINGS_UPLOADS) {
                             StoredUploadsPage(
                                 onBack = { nav.navigateUp() }
                             )
