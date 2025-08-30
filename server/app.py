@@ -401,7 +401,7 @@ def main() -> None:
 
     if OLLAMA_AUTOSTART.get():
         from .ollama import ensure_ollama
-        logging.info("Ollama autostart requested. Checking if Ollama is installed and running. This may take a few seconds.")
+        logging.info("Ollama autostart requested. Checking if Ollama is installed and running. This may take a moment.")
         ensure_ollama()
         logging.info("Ollama autostart completed successfully.")
 
