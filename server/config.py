@@ -129,9 +129,9 @@ class _Manager:
         for var in _registry:
             dest = var.cli_arg_name.replace(".", "_")
 
-            if var.name in self._values:
-                # Have already set a value. We still leave these in the parser above (for later re-use),
-                # but shouldn't set from it, as bool falsy will overwrite env/configfile otherwise.
+            if var.type is bool and var.default == False and not getattr(args, dest):
+                # Ignore missing bool flags as their omission should be overwritten by
+                # env/config file below.
                 continue
 
             if hasattr(args, dest) and getattr(args, dest) is not None:

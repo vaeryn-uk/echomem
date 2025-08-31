@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 import json
@@ -120,8 +121,16 @@ def request(
             msg = "no content in response from LLM"
             raise RuntimeError(msg)
 
+        # Extract and log the reasoning trace
+        thinks = re.findall(r"<think>(.*?)</think>", msg.content, re.DOTALL)
+        for i, trace in enumerate(thinks, 1):
+            logging.debug(f"[LLM {options.model} think]\n{trace.strip()}\n")
+
+        # Strip all <think>...</think> before decoding
+        clean = re.sub(r"<think>.*?</think>", "", msg.content, flags=re.DOTALL).strip()
+
         if response_format is not NOT_GIVEN:
-            return response_format.model_validate(json.loads(msg.content))
+            return response_format.model_validate(json.loads(clean))
 
         # No tool calls → final answer
         return str(msg.content)
