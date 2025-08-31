@@ -142,9 +142,11 @@ fun StoredUploadsPage(
         ) {
             Text(
                 style = MaterialTheme.typography.bodySmall,
-                text = "This page shows uploads stored locally on the device. Use the filter above to " +
-                        "find items. Deleting will only delete from the device, and not " +
-                        "effect any data saved on the server, nor your captured notes.",
+                text = "This page lists uploads stored only on your device.\n" +
+                        "Use the filter above to find items.\n" +
+                        "Deleting an upload removes it from this device only.\n" +
+                        "Files already on the server and your notes are unaffected.\n" +
+                        "If you delete an upload that hasn’t synced yet, it will be lost.",
             )
 
             MultiSelectList.Content(
