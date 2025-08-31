@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
@@ -42,7 +43,7 @@ class ConnectionSummaryViewModel @Inject constructor(
 
 
 @Composable
-fun ConnectionSummary () {
+fun ConnectionSummary() {
     val vm : ConnectionSummaryViewModel = hiltViewModel()
     val state by vm.connState.collectAsStateWithLifecycle()
 
@@ -60,11 +61,11 @@ fun ConnectionSummary(
     val connected = connState is ConnState.Connected
 
     val connStr = if (serverName != null && connected) {
-        "Connected: $serverName"
+        serverName
     } else if (connState is ConnState.Offline) {
-        "Offline (no network)"
+        "Offline"
     } else {
-        "Searching for server..."
+        "Searching..."
     }
 
     Row(
@@ -72,16 +73,23 @@ fun ConnectionSummary(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(
-            connStr,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Box(
-            Modifier
-                .size(16.dp)
-                .clip(CircleShape)
-                .background(if (connected) Color.Green else Color.Red)
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier
+                    .size(16.dp)
+                    .clip(CircleShape)
+                    .background(if (connected) Color.Green else Color.Red)
+            )
+            Text(
+                modifier = Modifier.padding(start=8.dp),
+                text = connStr,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        ProfileSelect()
     }
 }

@@ -99,8 +99,6 @@ class MainActivity : ComponentActivity() {
     fun RecordScreen(navController: NavController) {
         Column(modifier = Modifier.padding(16.dp)) {
             ConnectionSummary()
-            Spacer(Modifier.height(8.dp))
-            ProfileSelect()
             Spacer(Modifier.height(16.dp))
             AudioRecording()
             Spacer(Modifier.weight(1.0f))
@@ -115,8 +113,6 @@ class MainActivity : ComponentActivity() {
         dataSync.syncThoughts()
         Column(modifier = Modifier.padding(16.dp)) {
             ConnectionSummary()
-            Spacer(Modifier.height(8.dp))
-            ProfileSelect()
             Spacer(Modifier.height(16.dp))
             ThoughtList()
         }
