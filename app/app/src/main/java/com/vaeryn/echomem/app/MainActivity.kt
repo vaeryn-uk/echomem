@@ -54,6 +54,7 @@ import com.vaeryn.echomem.feature.SyncSummary
 import com.vaeryn.echomem.feature.ThoughtList
 import com.vaeryn.echomem.feature.settings.StoredUploadsPage
 import com.vaeryn.echomem.feature.settings.SettingsHome
+import com.vaeryn.echomem.feature.settings.UnlinkDevicePage
 import com.vaeryn.echomem.ui.theme.MyApplicationTheme
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -72,6 +73,7 @@ class MainActivity : ComponentActivity() {
         const val SETTINGS_ROOT = "settings"
         const val SETTINGS_HOME = "settings/home"
         const val SETTINGS_UPLOADS = "settings/uploads"
+        const val SETTINGS_UNLINK = "settings/unlink"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -245,11 +247,19 @@ class MainActivity : ComponentActivity() {
                             SettingsHome(
                                 onOpenFailedRecordings = {
                                     nav.navigate(Routes.SETTINGS_UPLOADS)
+                                },
+                                onOpenUnlink = {
+                                    nav.navigate(Routes.SETTINGS_UNLINK)
                                 }
                             )
                         }
                         composable(Routes.SETTINGS_UPLOADS) {
                             StoredUploadsPage(
+                                onBack = { nav.navigateUp() }
+                            )
+                        }
+                        composable(Routes.SETTINGS_UNLINK) {
+                            UnlinkDevicePage(
                                 onBack = { nav.navigateUp() }
                             )
                         }
