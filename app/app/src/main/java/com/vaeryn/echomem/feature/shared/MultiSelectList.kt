@@ -117,7 +117,7 @@ object MultiSelectList {
         actions: List<Action<T>> = emptyList(),
     ) {
         if (items.isEmpty()) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(handler.emptyText)
             }
 

@@ -4,20 +4,15 @@ package com.vaeryn.echomem.feature.settings
 
 import android.media.MediaPlayer
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -28,9 +23,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -40,6 +32,7 @@ import androidx.lifecycle.viewModelScope
 import com.vaeryn.echomem.data.AppDatabase
 import com.vaeryn.echomem.data.Note
 import com.vaeryn.echomem.data.SyncStatus
+import com.vaeryn.echomem.feature.shared.CompactDropdown
 import com.vaeryn.echomem.feature.shared.MultiSelectList
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -114,9 +107,9 @@ class StoredUploadsViewModel @Inject constructor(
 @Composable
 fun StoredUploadsPage(
     vm: StoredUploadsViewModel = hiltViewModel(),
+    defaultStatus: SyncStatus = SyncStatus.FAILED,
     onBack: () -> Unit,
 ) {
-    val status by vm.selectedStatus.collectAsState()
     val notes by vm.notes.collectAsState()
 
     Column(Modifier.fillMaxSize()) {
@@ -127,29 +120,14 @@ fun StoredUploadsPage(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    var expanded by rememberSaveable { mutableStateOf(false) }
-
                     Text("Stored uploads")
 
-                    Box {
-                        AssistChip(
-                            onClick = { expanded = true },
-                            label = { Text(status.name) },
-                            leadingIcon = { Icon(Icons.Default.FilterList, null, Modifier.size(18.dp)) }
-                        )
-
-                        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                            SyncStatus.entries.forEach { option ->
-                                DropdownMenuItem(
-                                    text = { Text(option.name) },
-                                    onClick = {
-                                        vm.selectedStatus.value = option
-                                        expanded = false
-                                    }
-                                )
-                            }
-                        }
-                    }
+                    CompactDropdown.Content(
+                        items = CompactDropdown.simpleList(SyncStatus.entries),
+                        defaultSelected = defaultStatus,
+                        itemText = { it.name },
+                        onSelected = { vm.selectedStatus.value = it },
+                    )
                 }
             },
             navigationIcon = {
@@ -159,35 +137,47 @@ fun StoredUploadsPage(
             }
         )
 
-        MultiSelectList.Content(
-            items = notes,
-            handler = MultiSelectList.Handler(
-                emptyText = "No stored uploads",
-                title = { it.description() },
-            ),
-            actions = listOf(
-                MultiSelectList.Action(
-                    verb = "Play",
-                    icon = { description, item ->
-                        val playing by vm.playing.collectAsState()
-                        val isPlaying = playing != null && playing?.id == item?.id
-
-                        Icon(
-                            imageVector = if (isPlaying) Icons.Default.Stop else Icons.Default.PlayArrow,
-                            contentDescription = description,
-                            tint = LocalContentColor.current
-                        )
-                    },
-                    execute = { vm.playOrStop(it.first()) },
-                    supportsMulti = false,
-                ),
-
-                MultiSelectList.deleteAction(
-                    itemDescription = { it.description() },
-                    execute = { it.map { note -> vm.delete(note) }},
-                    colorScheme = MaterialTheme.colorScheme,
-                ),
+        Column(
+            modifier = Modifier.fillMaxSize().padding(8.dp, 4.dp)
+        ) {
+            Text(
+                style = MaterialTheme.typography.bodySmall,
+                text = "This page shows uploads stored locally on the device. Use the filter above to " +
+                        "find items. Deleting will only delete from the device, and not " +
+                        "effect any data saved on the server, nor your captured notes.",
             )
-        )
+
+            MultiSelectList.Content(
+                items = notes,
+                modifier = Modifier.padding(8.dp, 4.dp),
+                handler = MultiSelectList.Handler(
+                    emptyText = "No stored uploads",
+                    title = { it.description() },
+                ),
+                actions = listOf(
+                    MultiSelectList.Action(
+                        verb = "Play",
+                        icon = { description, item ->
+                            val playing by vm.playing.collectAsState()
+                            val isPlaying = playing != null && playing?.id == item?.id
+
+                            Icon(
+                                imageVector = if (isPlaying) Icons.Default.Stop else Icons.Default.PlayArrow,
+                                contentDescription = description,
+                                tint = LocalContentColor.current
+                            )
+                        },
+                        execute = { vm.playOrStop(it.first()) },
+                        supportsMulti = false,
+                    ),
+
+                    MultiSelectList.deleteAction(
+                        itemDescription = { it.description() },
+                        execute = { it.map { note -> vm.delete(note) }},
+                        colorScheme = MaterialTheme.colorScheme,
+                    ),
+                )
+            )
+        }
     }
 }
