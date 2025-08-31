@@ -23,9 +23,9 @@ fun CompactDropdown_Preview() {
                 CompactDropdown.ListItem(item="Barfoo"),
                 CompactDropdown.ListItem(item="Fooqux"),
             ),
-            defaultSelected = "Not an item",
+            initialItem = "Not an item",
             itemText = { it },
-            onSelected = {},
+            onSelected = { true },
         )
     }
 }

@@ -124,9 +124,9 @@ fun StoredUploadsPage(
 
                     CompactDropdown.Content(
                         items = CompactDropdown.simpleList(SyncStatus.entries),
-                        defaultSelected = defaultStatus,
+                        initialItem = defaultStatus,
                         itemText = { it.name },
-                        onSelected = { vm.selectedStatus.value = it },
+                        onSelected = { vm.selectedStatus.value = it; true },
                     )
                 }
             },

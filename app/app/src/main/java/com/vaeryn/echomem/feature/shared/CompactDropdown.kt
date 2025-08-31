@@ -1,6 +1,8 @@
 package com.vaeryn.echomem.feature.shared
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -16,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
@@ -32,18 +35,17 @@ object CompactDropdown {
     fun <T> Content(
         items: List<ListItem<T>>,
         itemText: (item: T) -> String,
-        defaultSelected: T,
-        onSelected: (item: T) -> Unit,
+        initialItem: T?,
+        onSelected: (item: T) -> Boolean,
+        dropdownText: (selected: T?) -> String = { it?.let { itemText(it) } ?: "Select" }
     ) {
         var expanded by rememberSaveable { mutableStateOf(false) }
-        var selected by remember { mutableStateOf(items.firstOrNull { it.item == defaultSelected }) }
+        var selected by remember { mutableStateOf(items.firstOrNull { it.item == initialItem }) }
 
         Box {
             AssistChip(
                 onClick = { expanded = true },
-                label = {
-                    Text(selected?.let { itemText(it.item) } ?: "Select")
-                },
+                label = { Text(dropdownText(selected?.item)) },
                 leadingIcon = {
                     Icon(
                         imageVector = if (expanded)
@@ -59,13 +61,23 @@ object CompactDropdown {
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 items.forEach { option ->
                     DropdownMenuItem(
-                        text = { Text(itemText(option.item)) },
+                        text = {
+                            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                val text = itemText(option.item)
+
+                                if (option.icon != null) {
+                                    Icon(imageVector = option.icon, contentDescription = text)
+                                }
+
+                                Text(text)
+                            }
+                        },
                         onClick = {
-                            selected = items.firstOrNull { it.item == option.item }
+                            val candidate = items.firstOrNull { it.item == option.item }
                             expanded = false
 
-                            if (selected != null) {
-                                onSelected(option.item)
+                            if (candidate != null && onSelected(candidate.item)) {
+                                selected = candidate
                             }
                         }
                     )
