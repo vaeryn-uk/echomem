@@ -52,6 +52,7 @@ import com.vaeryn.echomem.feature.ConnectionSummary
 import com.vaeryn.echomem.feature.ProfileSelect
 import com.vaeryn.echomem.feature.SyncSummary
 import com.vaeryn.echomem.feature.ThoughtList
+import com.vaeryn.echomem.feature.settings.SettingsEntry
 import com.vaeryn.echomem.feature.settings.StoredUploadsPage
 import com.vaeryn.echomem.feature.settings.SettingsHome
 import com.vaeryn.echomem.feature.settings.UnlinkDevicePage
@@ -245,12 +246,9 @@ class MainActivity : ComponentActivity() {
                     ) {
                         composable(SETTINGS_HOME) {
                             SettingsHome(
-                                onOpenFailedRecordings = {
-                                    nav.navigate(Routes.SETTINGS_UPLOADS)
-                                },
-                                onOpenUnlink = {
-                                    nav.navigate(Routes.SETTINGS_UNLINK)
-                                }
+                                onNav = { route -> nav.navigate(route) },
+                                SettingsEntry(Routes.SETTINGS_UPLOADS, "Stored uploads"),
+                                SettingsEntry(Routes.SETTINGS_UNLINK, "Unlink device"),
                             )
                         }
                         composable(Routes.SETTINGS_UPLOADS) {
