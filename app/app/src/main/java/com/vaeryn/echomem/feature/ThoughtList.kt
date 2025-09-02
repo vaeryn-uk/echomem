@@ -1,8 +1,11 @@
+@file:OptIn(ExperimentalCoroutinesApi::class)
+
 package com.vaeryn.echomem.feature
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -16,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -27,8 +31,17 @@ import com.vaeryn.echomem.core.AppPreferences
 import com.vaeryn.echomem.core.util.Date
 import com.vaeryn.echomem.data.AppDatabase
 import com.vaeryn.echomem.data.Thought
+import com.vaeryn.echomem.data.ThoughtDao
 import com.vaeryn.echomem.feature.shared.MultiSelectList
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
@@ -40,7 +53,26 @@ class ThoughtListViewModel @Inject constructor(
     val db: AppDatabase,
     val prefs: AppPreferences,
 ) : ViewModel() {
-    val thoughtDao = db.thoughtDao()
+
+    private val thoughtDao = db.thoughtDao()
+
+    // UI filter state
+    private val selectedTag = MutableStateFlow<String?>(null)
+    private val selectedSort = MutableStateFlow(ThoughtDao.ThoughtSort.LatestFirst)
+
+    fun setFilter(tag: String?, sort: ThoughtDao.ThoughtSort) {
+        selectedTag.value = tag?.takeIf { it.isNotBlank() }
+        selectedSort.value = sort
+    }
+
+    // Stream of thoughts that switches when profile/tag/sort change
+    val thoughts: StateFlow<List<Thought>> =
+        combine(prefs.profileId, selectedTag, selectedSort) { pid, tag, sort ->
+            Triple(pid.orEmpty(), tag ?: "", sort)
+        }.flatMapLatest { (profileId, tag, sort) ->
+            if (profileId.isBlank()) flowOf(emptyList())
+            else thoughtDao.filter(profileId, tag = tag, sort = sort)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun deleteThoughts(t: List<Thought>) = viewModelScope.launch {
         db.thoughtDao().markDeleted(t.map { it.id })
@@ -49,14 +81,25 @@ class ThoughtListViewModel @Inject constructor(
 
 @Composable
 fun ThoughtList() {
-    val vm : ThoughtListViewModel = hiltViewModel()
-    val profileId by vm.prefs.profileId.collectAsStateWithLifecycle()
-    val thoughts by vm.thoughtDao.getAllByProfile(profileId ?: "").collectAsStateWithLifecycle(emptyList())
+    val vm: ThoughtListViewModel = hiltViewModel()
+    val thoughts : List<Thought> by vm.thoughts.collectAsStateWithLifecycle()
 
-    ThoughtList(
-        thoughts = thoughts,
-        onDelete = { vm.deleteThoughts(it) }
-    )
+    // derive tag options from the currently shown items (simple, no extra DAO)
+    val tagOptions : List<String> = remember(thoughts) {
+        thoughts.flatMap { it.tagsList() }.distinct().sorted()
+    }
+
+    Column {
+        ThoughtFilter(
+            tags = tagOptions,
+            onChange = vm::setFilter,
+        )
+        Spacer(Modifier.height(12.dp))
+        ThoughtList(
+            thoughts = thoughts,
+            onDelete = vm::deleteThoughts
+        )
+    }
 }
 
 @Composable

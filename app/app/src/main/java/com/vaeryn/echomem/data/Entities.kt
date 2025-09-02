@@ -73,5 +73,7 @@ data class Thought(
     val lastUpdated: Date = Date(),
     val deletedAt: Date? = null,
     val locallyDeletedAt: Date? = null,
-)
+) {
+    fun tagsList(): List<String> = tags.split('|').filter { it.isNotBlank() }
+}
 

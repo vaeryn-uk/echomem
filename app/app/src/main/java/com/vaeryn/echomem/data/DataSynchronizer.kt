@@ -377,18 +377,18 @@ class DataSynchronizer @Inject constructor(
         @OptIn(ExperimentalTime::class)
         fun toDao(): Thought {
             return Thought(
-                id,
-                note_id ?: "",
-                profile_id,
-                thought ?: "",
-                Converters().toDate(created_at),
-                title,
-                is_todo,
-                due_date?.let { Converters().toLocalDate(it) },
-                completed_at?.let { Converters().toDate(it) },
-                tags.map { "|$it|" }.joinToString { "" },
-                Converters().toDate(last_updated),
-                deleted_at?.let { Converters().toDate(it) },
+                id = id,
+                noteId = note_id ?: "",
+                profileId = profile_id,
+                thought = thought ?: "",
+                createdAt = Converters().toDate(created_at),
+                title = title,
+                isTodo = is_todo,
+                dueDate = due_date?.let { Converters().toLocalDate(it) },
+                completedAt = completed_at?.let { Converters().toDate(it) },
+                tags = tags.joinToString("") { "|$it|" },
+                lastUpdated = Converters().toDate(last_updated),
+                deletedAt = deleted_at?.let { Converters().toDate(it) },
             )
         }
     }

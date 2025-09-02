@@ -20,6 +20,8 @@ fun ThoughtFilter(
     tags: List<String>,
     onChange: (tag: String?, sort: ThoughtDao.ThoughtSort) -> Unit = {_, _ -> },
 ) {
+    val allTags = "All tags"
+
     data class Order(
         val label: String,
         val order: ThoughtDao.ThoughtSort,
@@ -34,7 +36,7 @@ fun ThoughtFilter(
     }
 
     // Persist selections
-    var selectedTag by rememberSaveable { mutableStateOf("All tags") }
+    var selectedTag by rememberSaveable { mutableStateOf(allTags) }
     var selectedSortName by rememberSaveable { mutableStateOf(ThoughtDao.ThoughtSort.LatestFirst.name) }
     val selectedSort = remember(selectedSortName) {
         ThoughtDao.ThoughtSort.valueOf(selectedSortName)
@@ -45,12 +47,12 @@ fun ThoughtFilter(
 
     // If the available tags change, clear the selection if it's no longer present
     LaunchedEffect(tags) {
-        if (selectedTag != "All Tags" && selectedTag !in tags) selectedTag = "All tags"
+        if (selectedTag != allTags && selectedTag !in tags) selectedTag = allTags
     }
 
     // Notify caller whenever selection changes
     LaunchedEffect(selectedTag, selectedSort) {
-        onChange(selectedTag.takeIf { !it.isEmpty() }, selectedSort)
+        onChange(selectedTag.takeIf { it != allTags }, selectedSort)
     }
 
     Row(
@@ -58,10 +60,10 @@ fun ThoughtFilter(
         horizontalArrangement = Arrangement.SpaceEvenly,
     ) {
         CompactDropdown.Content(
-            items = simpleList(listOf("All tags") + tags),
+            items = simpleList(listOf(allTags) + tags),
             itemText = { it },
             initialItem = selectedTag,
-            dropdownText = { it?.takeIf { it != "All tags" }?.let{ "Tag: $it" } ?: "All tags" },
+            dropdownText = { it?.takeIf { it != allTags }?.let{ "Tag: $it" } ?: allTags },
             onSelected = { tag ->
                 selectedTag = tag
                 true
