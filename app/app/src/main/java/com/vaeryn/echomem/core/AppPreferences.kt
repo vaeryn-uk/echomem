@@ -53,6 +53,9 @@ class AppPreferences @Inject constructor(
     fun clear(keys: List<PrefKey>) {
         prefs.edit(commit = true) {
             for (key in keys) {
+                if (key == PrefKey.PROFILE_ID) {
+                    _profileId.value = null
+                }
                 remove(key.key)
             }
         }
