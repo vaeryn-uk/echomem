@@ -26,5 +26,12 @@ class Converters {
     fun toDate(s: String): Date = Date.from(
         Instant.from(DateTimeFormatter.ISO_DATE_TIME.parse(s))
     )
+
+    @TypeConverter
+    fun fromEnum(sort: ThoughtDao.ThoughtSort): String = sort.dbValue
+
+    @TypeConverter
+    fun toEnum(value: String): ThoughtDao.ThoughtSort =
+        ThoughtDao.ThoughtSort.entries.first { it.dbValue == value }
 }
 

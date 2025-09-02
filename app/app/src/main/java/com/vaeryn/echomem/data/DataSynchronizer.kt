@@ -386,7 +386,7 @@ class DataSynchronizer @Inject constructor(
                 is_todo,
                 due_date?.let { Converters().toLocalDate(it) },
                 completed_at?.let { Converters().toDate(it) },
-                tags.joinToString(","),
+                tags.map { "|$it|" }.joinToString { "" },
                 Converters().toDate(last_updated),
                 deleted_at?.let { Converters().toDate(it) },
             )

@@ -111,6 +111,31 @@ interface ThoughtDao {
     @Query("SELECT * FROM thoughts WHERE profileId = :profileId AND locallyDeletedAt IS NULL AND deletedAt IS NULL")
     fun getAllByProfile(profileId: String): Flow<List<Thought>>
 
+    enum class ThoughtSort(val dbValue: String) {
+        LatestFirst("latest_first"),
+        OldestFirst("oldest_first"),
+        DueDate("due_date");
+    }
+
+    @Query("""
+        SELECT * FROM thoughts
+        WHERE profileId = :profileId
+          AND locallyDeletedAt IS NULL AND deletedAt IS NULL
+          AND (:tag = '' OR tags LIKE '%' || '|' || :tag || '|' || '%')
+          AND (:sort != 'due_date' OR dueDate IS NOT NULL)
+        ORDER BY
+          CASE WHEN :sort = 'latest_first' THEN createdAt END DESC,
+          CASE WHEN :sort = 'oldest_first' THEN createdAt END ASC,
+          CASE WHEN :sort = 'due_date'     THEN dueDate   END ASC,
+          id
+        LIMIT 100
+    """)
+    fun filter(
+        profileId: String,
+        tag: String = "",
+        sort: ThoughtSort = ThoughtSort.LatestFirst,
+    ): Flow<List<Thought>>
+
     @Query("UPDATE thoughts SET locallyDeletedAt = :date WHERE id IN (:id)")
     suspend fun markDeleted(id: List<String>, date: Date = Date())
 
