@@ -119,29 +119,16 @@ class DataSynchronizer @Inject constructor(
 
         enqueue(req) { _, body ->
             val decoded = decodeJson<ThoughtsEnvelope>(body)
-            var latest = profile.lastThoughtSync
 
             Log.i("EchoMem.DataSynchronizer", "Found ${decoded.data.size} new thoughts for profile ${profile.id}.")
 
             for (dto in decoded.data) {
                 if (dto.deleted_at != null) {
                     db.thoughtDao().purge(dto.id)
-                    val lu = Converters().toDate(dto.last_updated)
-                    if (latest == null || lu.after(latest)) {
-                        latest = lu
-                    }
                 } else {
-                    val dao = dto.toDao()
-                    db.thoughtDao().insert(dao)
-                    val lu = dao.lastUpdated
-                    if (latest == null || lu.after(latest)) {
-                        latest = lu
-                    }
+                    saveThought(dto.toDao())
                 }
             }
-
-            // TODO: Should use server-offered time?
-            db.profileDao().updateLastThoughtSync(profile.id)
         }
     }
 
@@ -248,15 +235,10 @@ class DataSynchronizer @Inject constructor(
                     // Stops us periodically polling this any longer.
                     db.noteDao().markSyncStatus(note.id, SyncStatus.COMPLETED)
 
-                    var latest: Date? = null
                     for (thought in decoded.data) {
-                        val dao = thought.toDao()
-                        db.thoughtDao().insert(dao)
-                        if (latest == null || dao.lastUpdated.after(latest)) {
-                            latest = dao.lastUpdated
-                        }
+                        saveThought(thought.toDao())
                     }
-                    latest?.let { db.profileDao().updateLastThoughtSync(note.profileId, it) }
+
                     Log.i(
                         "EchoMem.DataSynchronizer",
                         "Note ${note.id} has been processed by the server. Saved ${decoded.data.size} thoughts."
@@ -269,6 +251,18 @@ class DataSynchronizer @Inject constructor(
                     )
                 }
             }
+        }
+    }
+
+    private suspend fun saveThought(t : Thought) {
+        db.thoughtDao().insert(t)
+
+        for (tag in t.tagsList()) {
+            db.tagDao().insertIfNotExists(tag)
+        }
+
+        db.thoughtDao().getLastUpdated()?.let {
+            db.profileDao().updateLastThoughtSync(t.profileId)
         }
     }
 

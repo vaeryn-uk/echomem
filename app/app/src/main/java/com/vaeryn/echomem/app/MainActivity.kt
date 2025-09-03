@@ -52,6 +52,7 @@ import com.vaeryn.echomem.feature.ConnectionSummary
 import com.vaeryn.echomem.feature.ProfileSelect
 import com.vaeryn.echomem.feature.SyncSummary
 import com.vaeryn.echomem.feature.ThoughtList
+import com.vaeryn.echomem.feature.settings.ManageTags
 import com.vaeryn.echomem.feature.settings.SettingsEntry
 import com.vaeryn.echomem.feature.settings.StoredUploadsPage
 import com.vaeryn.echomem.feature.settings.SettingsHome
@@ -75,6 +76,7 @@ class MainActivity : ComponentActivity() {
         const val SETTINGS_HOME = "settings/home"
         const val SETTINGS_UPLOADS = "settings/uploads"
         const val SETTINGS_UNLINK = "settings/unlink"
+        const val SETTINGS_TAG_MANAGEMENT = "settings/tag_management"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -249,17 +251,17 @@ class MainActivity : ComponentActivity() {
                                 onNav = { route -> nav.navigate(route) },
                                 SettingsEntry(Routes.SETTINGS_UPLOADS, "Stored uploads"),
                                 SettingsEntry(Routes.SETTINGS_UNLINK, "Unlink device"),
+                                SettingsEntry(Routes.SETTINGS_TAG_MANAGEMENT, "Manage tags"),
                             )
                         }
                         composable(Routes.SETTINGS_UPLOADS) {
-                            StoredUploadsPage(
-                                onBack = { nav.navigateUp() }
-                            )
+                            StoredUploadsPage(onBack = { nav.navigateUp() } )
                         }
                         composable(Routes.SETTINGS_UNLINK) {
-                            UnlinkDevicePage(
-                                onBack = { nav.navigateUp() }
-                            )
+                            UnlinkDevicePage(onBack = { nav.navigateUp() })
+                        }
+                        composable(Routes.SETTINGS_TAG_MANAGEMENT) {
+                            ManageTags(onBack = { nav.navigateUp() })
                         }
                     }
                 }

@@ -147,4 +147,29 @@ interface ThoughtDao {
 
     @Query("SELECT COUNT(*) FROM thoughts WHERE locallyDeletedAt IS NOT NULL")
     fun pendingDeletion() :  Flow<Int>
+
+    @Query("SELECT MAX(lastUpdated) FROM thoughts")
+    suspend fun getLastUpdated(): Date?
+}
+
+@Dao
+interface TagDao {
+    @Query("INSERT OR IGNORE INTO tags(name) VALUES(:name)")
+    suspend fun insertIfNotExists(name: String): Long
+
+    @Query("SELECT * FROM tags ORDER BY name ASC")
+    fun getAllTags(): Flow<List<Tag>>
+
+    @Query("SELECT name FROM tags WHERE hiddenAt IS NULL ORDER BY name ASC")
+    fun getVisibleTagNames(): Flow<List<String>>
+
+    @Query("""
+        UPDATE tags
+        SET hiddenAt = CASE 
+            WHEN hiddenAt IS NULL THEN :now 
+            ELSE NULL 
+        END
+        WHERE name = :name
+    """)
+    suspend fun toggleVisibility(name: String, now: Date = Date())
 }

@@ -74,6 +74,10 @@ class ThoughtListViewModel @Inject constructor(
             else thoughtDao.filter(profileId, tag = tag, sort = sort)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    val tags: StateFlow<List<String>> =
+        db.tagDao().getVisibleTagNames()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     fun deleteThoughts(t: List<Thought>) = viewModelScope.launch {
         db.thoughtDao().markDeleted(t.map { it.id })
     }
@@ -83,15 +87,11 @@ class ThoughtListViewModel @Inject constructor(
 fun ThoughtList() {
     val vm: ThoughtListViewModel = hiltViewModel()
     val thoughts : List<Thought> by vm.thoughts.collectAsStateWithLifecycle()
-
-    // derive tag options from the currently shown items (simple, no extra DAO)
-    val tagOptions : List<String> = remember(thoughts) {
-        thoughts.flatMap { it.tagsList() }.distinct().sorted()
-    }
+    val tags: List<String> by vm.tags.collectAsStateWithLifecycle()
 
     Column {
         ThoughtFilter(
-            tags = tagOptions,
+            tags = tags,
             onChange = vm::setFilter,
         )
         Spacer(Modifier.height(12.dp))

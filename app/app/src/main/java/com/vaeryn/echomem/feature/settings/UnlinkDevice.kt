@@ -91,17 +91,11 @@ fun UnlinkDevicePage(
             CircularProgressIndicator(Modifier.align(Alignment.Center))
         }
     } else {
-        Column(Modifier.fillMaxSize()) {
-            TopAppBar(
-                title = { Text("Unlink device") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                }
-            )
+        SettingsPage(
+            onBack = onBack,
+            title = { Text("Unlink device") },
+        ) {
             Column(
-                modifier = Modifier.fillMaxSize().padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
