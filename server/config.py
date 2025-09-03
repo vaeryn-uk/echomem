@@ -446,6 +446,15 @@ OLLAMA_EXECUTABLE = ConfigVar[str](
     help="Path to the Ollama executable, used for server.ollama_autostart, otherwise ignored.",
 )
 
+OLLAMA_NUM_CTX = ConfigVar[int](
+    "server.ollama_num_ctx",
+    default=0,
+    type=int,
+    help=(
+        "TODO: This is not yet implemented."
+    ),
+)
+
 OLLAMA_AUTOSTART = ConfigVar[bool](
     "server.ollama_autostart",
     default=False,
