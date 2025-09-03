@@ -249,9 +249,21 @@ class MainActivity : ComponentActivity() {
                         composable(SETTINGS_HOME) {
                             SettingsHome(
                                 onNav = { route -> nav.navigate(route) },
-                                SettingsEntry(Routes.SETTINGS_UPLOADS, "Stored uploads"),
-                                SettingsEntry(Routes.SETTINGS_UNLINK, "Unlink device"),
-                                SettingsEntry(Routes.SETTINGS_TAG_MANAGEMENT, "Manage tags"),
+                                SettingsEntry(
+                                    route = Routes.SETTINGS_UPLOADS,
+                                    label = "Stored uploads",
+                                    description = "Uploads that are still on this device.",
+                                ),
+                                SettingsEntry(
+                                    route = Routes.SETTINGS_UNLINK,
+                                    label = "Unlink device",
+                                    description = "Reset all & link to another server.",
+                                ),
+                                SettingsEntry(
+                                    route = Routes.SETTINGS_TAG_MANAGEMENT,
+                                    label = "Manage tags",
+                                    description = "Hide tags that are not useful."
+                                ),
                             )
                         }
                         composable(Routes.SETTINGS_UPLOADS) {

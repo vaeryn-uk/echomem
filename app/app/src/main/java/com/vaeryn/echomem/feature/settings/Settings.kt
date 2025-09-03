@@ -2,7 +2,6 @@
 
 package com.vaeryn.echomem.feature.settings
 
-import android.util.Log
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,31 +14,23 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material3.DividerDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.ViewModel
-import androidx.navigation.NavHostController
-import com.vaeryn.echomem.data.SyncStatus
-import com.vaeryn.echomem.feature.shared.CompactDropdown
-import com.vaeryn.echomem.feature.shared.MultiSelectList
 
 class SettingsEntry (
     val route: String,
     val label: String,
+    val description: String,
 )
 
 @Composable
@@ -52,8 +43,8 @@ fun SettingsHome(
         HorizontalDivider()
         LazyColumn(Modifier.fillMaxSize()) {
             items(items=entries, itemContent = { entry ->
-                SettingsEntry(
-                    title = entry.label,
+                SettingsListEntry(
+                    entry = entry,
                     onOpen = { onNav(entry.route) },
                 )
             })
@@ -94,24 +85,28 @@ fun SettingsPage(
 }
 
 @Composable
-private fun SettingsEntry(
-    title: String,
+private fun SettingsListEntry(
+    entry: SettingsEntry,
     onOpen : () -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onOpen() }
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 16.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, style = MaterialTheme.typography.titleMedium)
+        Column {
+            Text(entry.label, style = MaterialTheme.typography.titleMedium)
+            Text(entry.description, style=MaterialTheme.typography.bodySmall)
+        }
+
         Icon(
             imageVector = Icons.AutoMirrored.Filled.ArrowForward,
             contentDescription = null,
         )
     }
 
-    HorizontalDivider()
+    HorizontalDivider(color = DividerDefaults.color.copy(alpha = .3f))
 }

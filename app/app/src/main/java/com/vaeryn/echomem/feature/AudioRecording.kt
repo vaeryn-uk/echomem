@@ -234,8 +234,16 @@ fun AudioRecording() {
                 },
                 shape = CircleShape,
                 colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = if (isRecording) Color(0xFFE53935) else Color(0xFF2F2F33),
-                    contentColor = Color.White
+                    containerColor = if (isRecording) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    },
+                    contentColor = if (isRecording) {
+                        MaterialTheme.colorScheme.onError
+                    } else {
+                        MaterialTheme.colorScheme.onPrimary
+                    }
                 ),
                 modifier = Modifier.fillMaxSize()
             ) {
