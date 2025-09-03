@@ -68,7 +68,7 @@ class ProfileSelectViewModel @Inject constructor(
         dataSync.createProfile(n)
     }
 
-    fun isConnected() = connMgr.state == ConnState.Connected
+    fun isConnected() = connMgr.currentState() == ConnState.Connected
 }
 
 
@@ -84,7 +84,7 @@ fun ProfileSelect() {
         selected = selected,
         onSelect = { profile: Profile -> vm.selectProfile(profile) },
         onCreated = { name -> vm.createProfile(name) },
-        isConnected = { vm.isConnected() },
+        isConnected = vm::isConnected,
     )
 }
 

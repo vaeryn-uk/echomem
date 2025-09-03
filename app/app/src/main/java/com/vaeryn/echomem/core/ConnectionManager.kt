@@ -148,6 +148,7 @@ class ConnectionManager @Inject constructor(
         }
     }
 
+
     // ---- internal loop & signals ----
     private var pairingApproval: CompletableDeferred<Boolean>? = null
     private var loopJob: Job? = null
@@ -162,6 +163,10 @@ class ConnectionManager @Inject constructor(
         val old = _state.value
         _state.value = state
         Log.i("EchoMem.ConnectionManager", "State transition from $old to $state")
+    }
+
+    fun currentState(): ConnState {
+        return _state.value
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)

@@ -94,7 +94,7 @@ fun ThoughtList() {
             tags = tags,
             onChange = vm::setFilter,
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(6.dp))
         ThoughtList(
             thoughts = thoughts,
             onDelete = vm::deleteThoughts

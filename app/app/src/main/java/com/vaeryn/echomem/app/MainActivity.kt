@@ -118,7 +118,7 @@ class MainActivity : ComponentActivity() {
         dataSync.syncThoughts()
         Column(modifier = Modifier.padding(16.dp)) {
             ConnectionSummary()
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(6.dp))
             ThoughtList()
         }
     }
