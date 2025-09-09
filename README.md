@@ -1,8 +1,8 @@
 # EchoMem
 
-An AI-powered note-taking app, designed to run entirely within your home network. Records audio segments
-and converts them to concise summaries, ideas and reminders. Tap record and speak in natural language and
-EchoMem will derive salient points which you can check on the go.
+An AI-powered note-taking app that runs entirely on your home network.  
+It records short audio segments and turns them into concise summaries, ideas, and reminders.  
+Tap **record**, speak naturally, and EchoMem will extract the key points for you to review later.
 
 ![App preview](./docs/img/app_preview.gif)
 
