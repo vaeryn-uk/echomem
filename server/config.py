@@ -23,11 +23,12 @@ model_name = TRANSCRIPTION_MODEL.get()
 from __future__ import annotations
 
 import argparse
+import textwrap
 from argparse import ArgumentParser
 import logging
 import os
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, TypeVar
+from typing import TYPE_CHECKING, Any, TypeVar, Optional
 
 import yaml
 
@@ -81,6 +82,14 @@ class ConfigVar[T]:
     def cli_arg_name(self) -> str | None:
         return self.name
 
+    @property
+    def section(self):
+        return self.name.split(".")[0]
+
+    @property
+    def key(self):
+        return self.name.split(".")[1]
+
     def get(self) -> T:
         """Return the resolved value for this configuration variable."""
         return (
@@ -89,11 +98,18 @@ class ConfigVar[T]:
             else _manager.get(self)
         )
 
+    def is_from_default(self) -> bool:
+        return _manager.is_defaulted(self.name)
+
 
 class _Manager:
     def __init__(self) -> None:
         self._loaded = False
         self._values: dict[str, Any] = {}
+        self._defaulted_values: list[str] = []
+
+    def is_defaulted(self, name: str) -> bool:
+        return name in self._defaulted_values
 
     # ---- loading helpers -------------------------------------------------
     def _load_yaml(self) -> dict[str, Any]:
@@ -124,7 +140,7 @@ class _Manager:
             return
 
         # command line arguments
-        parser = arg_parser()
+        parser = arg_parser(add_help=False)
         args, _ = parser.parse_known_args()
         for var in _registry:
             dest = var.cli_arg_name.replace(".", "_")
@@ -153,6 +169,7 @@ class _Manager:
         for var in _registry:
             if var.name not in self._values:
                 self._values[var.name] = var.default
+                self._defaulted_values.append(var.name)
 
         self._loaded = True
 
@@ -168,8 +185,9 @@ def reload_config():
     _manager = _Manager()
 
 
-def arg_parser() -> ArgumentParser:
-    parser = argparse.ArgumentParser()
+def arg_parser(**kwargs) -> ArgumentParser:
+    parser = argparse.ArgumentParser(**kwargs)
+
     for var in _registry:
         if not var.cli_arg_name:
             continue
@@ -182,6 +200,7 @@ def arg_parser() -> ArgumentParser:
             parser.add_argument(arg, dest=dest, action="store_true", help=var.help)
         else:
             parser.add_argument(arg, dest=dest, type=var.type, help=var.help)
+
     return parser
 
 
@@ -352,7 +371,7 @@ SERVER_HOST = ConfigVar[str](
     "server.host",
     default="0.0.0.0",
     type=str,
-    help="The host the HTTP server listens on",
+    help="The host address the HTTP server listens on",
 )
 
 SERVER_PORT = ConfigVar[int](
@@ -380,7 +399,7 @@ SERVER_NO_HTTPS = ConfigVar[bool](
     "server.no_https",
     default=False,
     type=bool,
-    help="Disable HTTPS and run in plaintext. Not recommended; the app require HTTPS to connect to the server.",
+    help="Disable HTTPS and run in plaintext. Not recommended; the app requires HTTPS to connect to the server.",
 )
 
 SERVER_REGENERATE_CA = ConfigVar[bool](
@@ -415,7 +434,7 @@ SERVER_NAME = ConfigVar[str](
     "server.name",
     default="",
     type=str,
-    help="Meaningful name of the server. Used to identify itself to users of connecting device, e.g. \"myhome\"",
+    help="Meaningful name of the server. Used to identify itself to users of connecting devices, e.g. \"myhome\"",
 )
 
 SERVER_ID = ConfigVar[str](
@@ -461,6 +480,75 @@ OLLAMA_AUTOSTART = ConfigVar[bool](
     type=bool,
     help=(
         "Automatically start Ollama and pull relevants model if missing, ensuring EchoMem is ready for use. "
-        "Uses THOUGHT_EXTRACTION_LLM_URL as the Ollama API base URL."
+        "Uses thought_extraction.llm_url as the Ollama API base URL."
     ),
 )
+
+def init_config():
+    lines : list[str] = []
+    values = sorted(_registry, key=lambda x: x.name)
+    current: Optional[str] = None
+
+    def write_line(line: str, indent=0, comment=False, comment_space=True):
+        nonlocal lines
+        width = 88
+
+        if comment_space:
+            prefix = ("  " * indent) + ("# " if comment else "")
+        else:
+            prefix = ("  " * indent) + ("#" if comment else "")
+
+        # Edge case: empty line -> just write prefix (for comments) or a blank at indent level
+        if line == "":
+            lines.append(prefix.rstrip() + "\n")
+            return
+
+        # Determine the actual wrapping width
+        wrap_width = width + len(prefix) - 1
+        wrap_width = max(1, wrap_width)
+
+        chunks = textwrap.wrap(
+            line,
+            width=wrap_width,
+            break_long_words=False,
+            break_on_hyphens=False
+        )
+
+        if not chunks:
+            lines.append(prefix.rstrip() + "\n")
+            return
+
+        for chunk in chunks:
+            lines.append(prefix + chunk + "\n")
+
+    for entry in values:
+        if current is None or entry.section != current:
+            current = entry.section
+            write_line(entry.section + ":")
+
+        value = entry.get()
+
+        if value is None:
+            value = "null"
+        elif isinstance(value, bool):
+            value = "true" if value else "false"
+        else:
+            # whatever you want for non-bool, non-None values
+            value = str(value)
+
+        type_str = entry.type.__name__
+        if type_str == "str":
+            type_str = "string"
+
+        write_line(f"{entry.help.removesuffix('.')} (type: {type_str})", indent=1, comment=True)
+        write_line(f"{entry.key}: {value}", indent=1, comment=entry.is_from_default(), comment_space=False)
+        write_line("")
+
+    with open("echomem.config.yaml", "w") as fh:
+        fh.writelines(lines)
+
+
+def dump_config():
+    values = sorted(_registry, key=lambda x: x.name)
+    for var in values:
+        print(f"{var.name}: {var.get()}")

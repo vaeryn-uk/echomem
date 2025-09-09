@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import atexit
+from argparse import ArgumentParser
 from datetime import UTC, datetime
 import logging
 import os
@@ -16,6 +17,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import Response
 from fastapi.security import HTTPBasic
 from pydantic import BaseModel
+from scripts.regsetup import description
 
 import server.network
 from server.network import MDNSService
@@ -44,7 +46,7 @@ from .config import (
     arg_parser,
     reload_config,
     resolved_dict,
-    write_to_file,
+    write_to_file, dump_config, init_config,
 )
 from .daemon import ensure_daemon, send_to_daemon
 from .daemon.job import Job, JobCmd
@@ -395,8 +397,27 @@ def _init_server_identity():
 
     logging.info(f"Running server {SERVER_NAME.get()} ({SERVER_ID.get()})")
 
+def server_arg_parser() -> ArgumentParser:
+    parser = arg_parser(add_help=True, prog="echomem", description="EchoMem server: transcribe & record notes")
+
+    sub = parser.add_subparsers(dest="command")
+    sub.add_parser("config", help="Print the currently-resolved ")
+    sub.add_parser("init", help="Initialize an echomem server in the current directory")
+    sub.add_parser("start", help="Start the echomem server from the current directory (default command)")
+
+    return parser
 
 def main() -> None:
+    args = server_arg_parser().parse_args()
+
+    if args.command == "config":
+        dump_config()
+        return
+    elif args.command == "init":
+        init_config()
+        return
+    # Go on to start server (default command).
+
     init_logging("server")
 
     if OLLAMA_AUTOSTART.get():
@@ -408,8 +429,6 @@ def main() -> None:
     _init_server_identity()
 
     import uvicorn
-
-    _ = arg_parser().parse_args()  # Just validating.
 
     ensure_daemon(SERVER_DAEMON_TIMEOUT.get())
 
