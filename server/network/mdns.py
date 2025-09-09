@@ -27,7 +27,7 @@ class MDNSService:
         try:
             addr = server.network.get_lan_ip()
         except OSError:
-            logging.exception("cannot start mdns service: failed to get LAN IP")
+            logging.exception("Cannot start mdns service: failed to get LAN IP")
             raise
 
         self._zeroconf = Zeroconf()
@@ -39,19 +39,19 @@ class MDNSService:
             server=f"{self.hostname}.local.",
         )
 
-        logging.info(f"starting mdns advertisement: {self._info} (IP: {addr})")
+        logging.info(f"Starting mdns advertisement: {self._info} (IP: {addr})")
 
         try:
             self._zeroconf.register_service(self._info)
         except Exception:  # pragma: no cover - defensive programming
-            logging.exception("failed to register mdns service")
+            logging.exception("Failed to register mdns service")
             self.stop()
 
     def stop(self) -> None:
         """Stop advertising the service."""
         if self._zeroconf and self._info:
             try:
-                logging.info("shutting down mdns service")
+                logging.info("Shutting down mdns service")
                 self._zeroconf.unregister_service(self._info)
             finally:
                 self._zeroconf.close()

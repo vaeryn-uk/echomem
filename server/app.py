@@ -34,7 +34,7 @@ from server.storage.storage import (
 )
 
 from .config import (
-    OLLAMA_AUTOSTART,
+    DISABLE_OLLAMA_AUTOSTART,
     SERVER_CA_EXPIRY_DAYS,
     SERVER_DAEMON_TIMEOUT,
     SERVER_HOST,
@@ -420,7 +420,7 @@ def main() -> None:
 
     init_logging("server")
 
-    if OLLAMA_AUTOSTART.get():
+    if not DISABLE_OLLAMA_AUTOSTART.get():
         from .ollama import ensure_ollama
         logging.info("Ollama autostart requested. Checking if Ollama is installed and running. This may take a moment.")
         ensure_ollama()

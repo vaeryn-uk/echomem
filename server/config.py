@@ -474,13 +474,14 @@ OLLAMA_NUM_CTX = ConfigVar[int](
     ),
 )
 
-OLLAMA_AUTOSTART = ConfigVar[bool](
-    "server.ollama_autostart",
+DISABLE_OLLAMA_AUTOSTART = ConfigVar[bool](
+    "server.no_ollama_autostart",
     default=False,
     type=bool,
     help=(
-        "Automatically start Ollama and pull relevants model if missing, ensuring EchoMem is ready for use. "
-        "Uses thought_extraction.llm_url as the Ollama API base URL."
+        "By default, EchoMem will Automatically start Ollama and pull relevant models if missing, ensuring EchoMem is ready for use. "
+        "This process uses thought_extraction.llm_url as the Ollama API base URL. "
+        "Set this to disable this behavior."
     ),
 )
 
