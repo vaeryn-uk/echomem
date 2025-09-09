@@ -1,42 +1,73 @@
-# Nomem
+# EchoMem
 
-An AI organiser and assistant to help remember things, built on technologies that run locally.
+An AI-powered note-taking app, designed to run entirely within your home network. Records audio segments
+and converts them to concise summaries, ideas and reminders.
 
-A decent GPU is recommended.
+## Requirements
 
-## Configuration
+* Android device, Android 12 or later (min API = 31).
+* Windows workstation to run the server that processes data.
+  * [Ollama](https://ollama.com/download/windows) for local LLM inference.
+  * A GPU is recommended for better models & performance.
 
-Configuration values are managed by `server/config.py`. Each setting is a
-``ConfigVar`` that can draw its value from, in order of precedence:
+## Server
 
-1. Command line flags, e.g. `--transcription.model=small`
-2. Environment variables prefixed with `NOMEM_`, e.g. `NOMEM_TRANSCRIPTION_MODEL=small`
-3. A `nomem.yaml` file in the current directory:
+_Contained in the `server` directory._
 
-```yaml
-transcription:
-  model: small
-```
-
-Config variables are imported and resolved at runtime:
-
-```python
-from server.config import TRANSCRIPTION_MODEL
-model = TRANSCRIPTION_MODEL.get()
-```
-
-To enable HTTPS over the local network, set `server.ca_common_name` to a
-non-empty value. On startup the server generates a root CA in the working
-directory (`nomem-ca.pem`/`nomem-ca.key`) and a server certificate signed by
-this CA. The public CA certificate can be fetched from the `/ca.pem` endpoint
-and trusted by the mobile app.
-
-## Scratch
-
-* Needs [cudNN](https://developer.nvidia.com/cudnn) + [CUDA Toolkit](https://developer.nvidia.com/cuda-downloads) for
-  GPU transcription.
+Create a folder for your EchoMem installation & data storage:
 
 ```
-python transcribe.py --transcription.model large-v3 --transcription.device cuda \
-    --transcription.compute_type float16 --transcription.timestamps --transcription.vad
+mkdir ~/echomem; cd ~/echomem
 ```
+
+Initialize the server. This is optional as the server can get running with
+defaults.
+
+```
+echomem-server init
+```
+
+This will create `echomem.config.yaml`, which lists available configuration
+values. Review and make tweak to the defaults as desired. You can list
+available values from the command line:
+
+```
+echomem-server -h
+```
+
+Configuration is resolved from command line, environment, config file, then 
+defaults (in that order). You can see all currently-resolved configuration values 
+by running:
+
+```
+echomem-server config
+```
+
+To start the server:
+
+```
+echomem-server
+```
+
+By default, the server will try to start [Ollama](https://ollama.com/download/windows) and
+ensure configured models are available for processing. Disable this with `--server.no_ollama_autostart`.
+
+Once the server is up and running, you will be able to pair your mobile device to it 
+over the local network.
+
+## Android App
+
+_Contained in the `app` directory._
+
+This will need to be side-loaded on to your device. When first starting the app, you will be
+prompted to pair with a server available on the local network. This finds the server via Multicast
+DNS, so the server will need to be accessible on 5353.
+
+The server will automatically generate necessary security resources when it first starts. You will
+need to verify the pairing when the device finds it, confirming the displayed codes match.
+
+A notification will appear on your workstation:
+![Server verification](docs/img/verify_server.png)
+
+And a screen is shown on your device:
+![Device verification](docs/img/verify_device.png)

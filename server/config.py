@@ -74,6 +74,12 @@ class ConfigVar[T]:
         self.process_fn = process_fn
         _registry.append(self)
 
+        type_str = self.type.__name__
+        if type_str == "str":
+            type_str = "string"
+
+        self.help = f"{self.help.removesuffix('.')} (type: {type_str}) (env: {self.env_name})"
+
     @property
     def env_name(self) -> str | None:
         return f"ECHOMEM_{self.name.upper().replace('.', '_')}"
@@ -537,11 +543,7 @@ def init_config():
             # whatever you want for non-bool, non-None values
             value = str(value)
 
-        type_str = entry.type.__name__
-        if type_str == "str":
-            type_str = "string"
-
-        write_line(f"{entry.help.removesuffix('.')} (type: {type_str})", indent=1, comment=True)
+        write_line(entry.help, indent=1, comment=True)
         write_line(f"{entry.key}: {value}", indent=1, comment=entry.is_from_default(), comment_space=False)
         write_line("")
 
